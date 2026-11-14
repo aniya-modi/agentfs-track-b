@@ -88,7 +88,7 @@ class LassoSelector(BaseEstimator, TransformerMixin):
         Z = scaler.fit_transform(X)
 
         clf = LogisticRegression(
-            penalty="l1",
+            l1_ratio=1.0,
             solver="liblinear",
             C=float(self.C),
             class_weight="balanced",
