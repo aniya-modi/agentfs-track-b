@@ -1,4 +1,4 @@
-"""End-to-end Month 2 Joint Deliverable: Knockoff FDR + Hypergraph Centrality + Bio-RAG."""
+"""Exploratory Month 2 demo: variance screen, Knockoff, hypergraph, and Bio-RAG."""
 
 from __future__ import annotations
 
@@ -26,19 +26,29 @@ def main() -> None:
     probe_ids = list(X_df.columns)
     X = X_df.to_numpy(dtype=float)
 
-    print("=== 1. Two-Stage Univariate Cascade + Knockoff FDR Filter (FDR <= 0.10) ===")
+    print(
+        "=== 1. Exploratory variance screen + Knockoff filter "
+        "(nominal Knockoff target q=0.10; no end-to-end FDR guarantee) ==="
+    )
     knockoff_filter = TwoStageKnockoffFilter(fdr=0.10, stage1_k=250, min_features=40)
-    X_fdr = knockoff_filter.fit_transform(X, y)
-    fdr_indices = knockoff_filter.get_support(indices=True)
-    fdr_probes = [probe_ids[i] for i in fdr_indices]
-    print(f"Retained {len(fdr_probes)} FDR-controlled candidate probes from {X.shape[1]} total.\n")
+    knockoff_filter.fit(X, y)
+    knockoff_indices = knockoff_filter.get_support(indices=True)
+    fallback_indices = knockoff_filter.fallback_support_
+    candidate_indices = np.sort(np.concatenate([knockoff_indices, fallback_indices]))
+    candidate_probes = [probe_ids[i] for i in candidate_indices]
+    print(
+        f"Knockoff rejections: {len(knockoff_indices)}; separate fallback additions: "
+        f"{len(fallback_indices)}; exploratory candidates used downstream: "
+        f"{len(candidate_indices)} of {X.shape[1]} probes.\n"
+    )
 
     print("=== 2. Sparse KEGG Hypergraph H & Spectral Node Centrality Ranking ===")
-    H_sub = build_kegg_incidence(fdr_probes)
+    X_candidates = X[:, candidate_indices]
+    H_sub = build_kegg_incidence(candidate_probes)
     ranker = HypergraphCentralitySelector(H=H_sub, top_k=10, spectral_weight=0.4)
-    ranker.fit(X_fdr, y)
+    ranker.fit(X_candidates, y)
     top_local = ranker.get_support(indices=True)
-    top_probes = [fdr_probes[i] for i in top_local]
+    top_probes = [candidate_probes[i] for i in top_local]
     print(f"Top 10 Topological Hypergraph Biomarker Probes: {top_probes}\n")
 
     print("=== 3. Bio-RAG Live NCBI / KEGG Pathway Resolution ===")

@@ -8,7 +8,6 @@ from typing import Any, Callable, Sequence
 import numpy as np
 from sklearn.base import BaseEstimator, clone
 from sklearn.feature_selection import SelectKBest, f_classif
-from sklearn.pipeline import Pipeline
 
 from .baseline_selectors import LassoSelector, MRMRSelector
 from .hypergraph_centrality import HypergraphCentralitySelector
@@ -37,13 +36,16 @@ class ToolExecutionResult:
     selected_indices: list[int]
     selected_feature_ids: list[str]
     X_train_selected: np.ndarray
+    stage1_candidate_indices: list[int]
+    knockoff_rejected_indices: list[int]
+    fallback_feature_indices: list[int]
 
 
 class FeatureSelectionToolRegistry:
     """Registry mapping Pydantic ``FeatureSelectionConfig`` objects to estimators.
 
-    Supports pluggable integration with Bhumika's two-stage univariate cascade +
-    Knockoff FDR filter without blocking parallel development.
+    Supports pluggable integration with Bhumika's exploratory same-data variance
+    screen + Knockoff filter without claiming end-to-end FDR control.
     """
 
     def __init__(
@@ -96,14 +98,21 @@ class FeatureSelectionToolRegistry:
             for spec in self._specs.values()
         ]
 
-    def build_selector(self, config: FeatureSelectionConfig) -> BaseEstimator:
+    def build_selector(
+        self,
+        config: FeatureSelectionConfig,
+        feature_indices: Sequence[int] | None = None,
+    ) -> BaseEstimator:
         """Instantiate the requested selector from a validated ``FeatureSelectionConfig``."""
         if config.method == "hypergraph_centrality":
             if self.H is None:
                 raise ValueError(
                     "Method 'hypergraph_centrality' requires pathway incidence matrix H."
                 )
-            return HypergraphCentralitySelector(H=self.H, top_k=config.k)
+            H = self.H
+            if feature_indices is not None:
+                H = H[np.asarray(feature_indices, dtype=int), :]
+            return HypergraphCentralitySelector(H=H, top_k=config.k)
         if config.method == "mrmr":
             return MRMRSelector(top_k=config.k)
         if config.method == "lasso":
@@ -116,8 +125,13 @@ class FeatureSelectionToolRegistry:
         X_train: Any,
         y_train: Any,
         feature_ids: Sequence[str] | None = None,
+        include_fallback_for_prediction: bool = True,
     ) -> ToolExecutionResult:
-        """Fit and transform training data using the validated agent configuration."""
+        """Fit a validated selector on training data and return selected columns.
+
+        For the exploratory Knockoff cascade, fallback candidates can be included
+        for prediction while remaining separately reported from raw rejections.
+        """
         X_arr = np.asarray(X_train, dtype=float)
         y_arr = np.asarray(y_train)
         n_features = X_arr.shape[1]
@@ -127,33 +141,55 @@ class FeatureSelectionToolRegistry:
                 f"Expected {n_features} feature_ids, received {len(feature_ids)}."
             )
 
-        steps: list[tuple[str, Any]] = []
         cascade_applied = False
+        stage1_candidate_indices: list[int] = []
+        knockoff_rejected_indices: list[int] = []
+        fallback_feature_indices: list[int] = []
+        candidate_indices = np.arange(n_features, dtype=int)
 
-        # Optional Stage-1 cascade pre-filter (uses Bhumika's Knockoff filter when plugged in,
-        # or falls back to a safe ANOVA pre-screen if two_stage_cascade=True before merge).
+        # Optional cascade fit is kept separate so non-FDR fallback candidates can
+        # be explicitly included for prediction without relabeling them as rejections.
         if config.two_stage_cascade and n_features > config.k:
-            cascade_applied = True
             if self.cascade_filter_factory is not None:
-                steps.append(("cascade", clone(self.cascade_filter_factory(config.knockoff_fdr))))
+                cascade = clone(self.cascade_filter_factory(config.knockoff_fdr))
+                cascade.fit(X_arr, y_arr)
+                stage1_candidate_indices = [
+                    int(i)
+                    for i in getattr(cascade, "stage1_support_", np.empty(0, dtype=int))
+                ]
+                raw_support = np.asarray(cascade.get_support(indices=True), dtype=int)
+                fallback_support = np.asarray(
+                    getattr(cascade, "fallback_support_", np.empty(0, dtype=int)),
+                    dtype=int,
+                )
+                knockoff_rejected_indices = [int(i) for i in raw_support]
+                fallback_feature_indices = [int(i) for i in fallback_support]
+                candidate_indices = raw_support
+                if include_fallback_for_prediction:
+                    candidate_indices = np.union1d(candidate_indices, fallback_support)
+                cascade_applied = True
             elif config.method != "hypergraph_centrality":
                 # Keep full dimension when H is indexed over all original features
                 pre_k = min(n_features, max(config.k * 4, 250))
-                steps.append(("cascade", SelectKBest(score_func=f_classif, k=pre_k)))
-            else:
-                cascade_applied = False
+                cascade = SelectKBest(score_func=f_classif, k=pre_k).fit(X_arr, y_arr)
+                candidate_indices = cascade.get_support(indices=True)
+                cascade_applied = True
 
-        steps.append(("selector", self.build_selector(config)))
-        pipeline = Pipeline(steps)
-        X_selected = pipeline.fit_transform(X_arr, y_arr)
+        if candidate_indices.size == 0:
+            raise ValueError(
+                "The cascade produced no Knockoff rejections. Enable "
+                "include_fallback_for_prediction to use the separately tracked "
+                "exploratory fallback candidates."
+            )
+
+        X_candidates = X_arr[:, candidate_indices]
+        selector = self.build_selector(config, feature_indices=candidate_indices)
+        selector.fit(X_candidates, y_arr)
+        X_selected = selector.transform(X_candidates)
 
         # Map final selected indices back to original feature space
-        selector_support = pipeline.named_steps["selector"].get_support(indices=True)
-        if "cascade" in pipeline.named_steps:
-            cascade_support = pipeline.named_steps["cascade"].get_support(indices=True)
-            final_indices = cascade_support[selector_support]
-        else:
-            final_indices = selector_support
+        selector_support = selector.get_support(indices=True)
+        final_indices = candidate_indices[selector_support]
 
         final_indices_list = [int(i) for i in final_indices]
         selected_ids = (
@@ -171,4 +207,7 @@ class FeatureSelectionToolRegistry:
             selected_indices=final_indices_list,
             selected_feature_ids=selected_ids,
             X_train_selected=X_selected,
+            stage1_candidate_indices=stage1_candidate_indices,
+            knockoff_rejected_indices=knockoff_rejected_indices,
+            fallback_feature_indices=fallback_feature_indices,
         )
