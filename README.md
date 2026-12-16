@@ -6,8 +6,12 @@ to produce and review a candidate feature set.
 
 The current demonstration uses the Golub Hu6800 microarray dataset: 72 samples,
 7,129 probe features, and two groups—ALL and AML. This is a research prototype,
-not a clinical diagnostic tool. The other-dataset interface currently accepts
-labeled numeric CSV files.
+not a clinical diagnostic tool. The other-dataset interface accepts labeled
+numeric CSV/TSV input in the documented format, but has not yet been validated
+across independent platforms. The project’s microarray input contract and
+current support boundaries are documented in
+[`docs/supported_inputs.md`](docs/supported_inputs.md); the broader contract is
+not yet fully implemented.
 
 ## How the project works
 
@@ -110,23 +114,42 @@ locally after the first successful request.
 
 ### Use another dataset
 
-Provide a CSV with one sample per row, numeric feature columns, and a target
-column. For microarray data, supply an annotation that matches the feature IDs:
+The loader accepts CSV/TSV expression tables with samples in rows and numeric
+feature columns. Labels can be embedded or supplied in a second table joined by
+sample ID. For a separate labels file:
 
 ```bash
 python examples/run_local_agent_graph.py \
-  --dataset path/to/data.csv \
+  --dataset path/to/expression.tsv \
+  --labels-file path/to/labels.csv \
+  --sample-id-column sample_id \
+  --labels-id-column sample_id \
   --label-column outcome \
+  --dataset-id study_name \
+  --modality microarray \
+  --expression-scale log2_normalized \
+  --preprocessing-description "RMA normalized; log2 transformed" \
   --annotation path/to/platform_annotation.tsv \
   --platform GPLxxxx \
+  --organism "Homo sapiens" \
   --probe-column "Probe Set ID" \
   --gene-symbol-column "Gene Symbol"
 ```
 
-Without a matching annotation, the run can use mRMR and L1 selection, but
-platform-specific Bio-RAG and pathway-based hypergraph selection are not
-available. Images, clinical text, and unlabeled inputs are not supported by
-this interface.
+For a table with labels embedded, omit `--labels-file`; `--label-column`
+identifies the target and `--sample-id-column` is optional. If no sample ID
+column is supplied in this same-table mode, the loader records that sample
+alignment relies on row order. Separate labels always require sample IDs in
+both files. Missing or non-numeric expression values and infeasible nested-CV
+fold counts stop the run with an explanation. The loader does not guess an
+expression transform; declare the input scale and preprocessing history.
+
+Without a matching annotation and explicit platform accession, the run can use
+local non-biological selectors, but platform-specific Bio-RAG and pathway
+hypergraph selection are unavailable. Images, clinical text, RNA-seq counts,
+and unlabeled inputs are not supported by this interface. See
+[`docs/supported_inputs.md`](docs/supported_inputs.md) for the contract and
+known limits.
 
 ## What the results mean
 

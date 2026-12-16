@@ -1,8 +1,9 @@
 """Run local feature selection, Bio-RAG review, and the four-agent decision graph.
 
-Input format: a CSV with one sample per row, numeric feature columns, and one
-categorical or numeric target column. The expression/feature matrix and labels
-remain in local Python selector tools and are never sent to Ollama.
+Input format: a CSV or TSV with one sample per row and numeric feature columns.
+Labels may be in a target column or a separate table joined by sample ID. The
+expression matrix and labels remain in local Python selector tools and are
+never sent to Ollama.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import pandas as pd
 
 from agentfs.agent_graph import build_agent_graph
 from agentfs.bio_rag import BioRAGClient, BioRAGError, load_probe_annotation
+from agentfs.dataset_input import load_expression_dataset
 from agentfs.kegg import build_kegg_incidence
 from agentfs.metadata_profiler import profile_dataset
 from agentfs.ollama_runners import check_ollama_model, create_ollama_runners
@@ -32,7 +34,29 @@ def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     parser.add_argument("--label-column", default="target")
+    parser.add_argument("--labels-file", type=Path, default=None)
+    parser.add_argument(
+        "--sample-id-column",
+        default=None,
+        help="Sample ID column in the expression table; required with --labels-file.",
+    )
+    parser.add_argument(
+        "--labels-id-column",
+        default=None,
+        help="Sample ID column in --labels-file (defaults to --sample-id-column).",
+    )
     parser.add_argument("--dataset-id", default=None)
+    parser.add_argument("--modality", choices=["microarray"], default="microarray")
+    parser.add_argument(
+        "--expression-scale",
+        default=None,
+        help="Declared scale (for example raw_intensity or log2_normalized).",
+    )
+    parser.add_argument(
+        "--preprocessing-description",
+        default=None,
+        help="Brief record of prior preprocessing; the loader does not infer or apply transforms.",
+    )
     parser.add_argument(
         "--annotation",
         type=Path,
@@ -64,33 +88,23 @@ def _parse_args() -> argparse.Namespace:
     return args
 
 
-def _load_dataset(path: Path, label_column: str) -> tuple[pd.DataFrame, pd.Series]:
-    if not path.is_file():
-        raise SystemExit(f"Dataset file not found: {path}")
-    frame = pd.read_csv(path)
-    if label_column not in frame:
-        raise SystemExit(f"Target column {label_column!r} was not found in {path}.")
-    labels = frame[label_column]
-    if labels.isna().any():
-        raise SystemExit(f"Target column {label_column!r} contains missing values.")
-    if labels.nunique(dropna=True) < 2:
-        raise SystemExit(f"Target column {label_column!r} must contain at least two classes.")
-    expression = frame.drop(columns=[label_column])
-    if expression.empty:
-        raise SystemExit("The dataset has no feature columns.")
-    nonnumeric = [
-        column
-        for column in expression.columns
-        if not pd.api.types.is_numeric_dtype(expression[column].dtype)
-    ]
-    if nonnumeric:
-        raise SystemExit(
-            "This demo currently expects numeric feature columns. Encode or remove "
-            f"categorical features first. Non-numeric columns: {nonnumeric[:10]}"
-        )
-    if not expression.columns.is_unique:
-        raise SystemExit("Feature identifiers must be unique.")
-    return expression, labels
+def _load_dataset(args: argparse.Namespace) -> tuple[pd.DataFrame, pd.Series, dict[str, Any]]:
+    expression, labels, report = load_expression_dataset(
+        args.dataset,
+        label_column=args.label_column,
+        sample_id_column=args.sample_id_column,
+        labels_path=args.labels_file,
+        labels_id_column=args.labels_id_column,
+        dataset_id=args.dataset_id or args.dataset.name,
+        modality=args.modality,
+        organism=args.organism,
+        platform=args.platform,
+        expression_scale=args.expression_scale,
+        preprocessing_description=args.preprocessing_description,
+        outer_splits=args.cv_splits,
+        inner_splits=args.inner_splits,
+    )
+    return expression, labels, report.to_dict()
 
 
 def _contexts_from_biorag(
@@ -165,16 +179,25 @@ def _print_role_outputs(result: dict[str, Any]) -> None:
 
 def main() -> None:
     args = _parse_args()
+    if args.platform is None and args.dataset.resolve() == DEFAULT_DATASET.resolve():
+        args.platform = "GPL80"
+    try:
+        expression, labels, input_report = _load_dataset(args)
+    except (FileNotFoundError, ValueError) as exc:
+        raise SystemExit(f"Input validation failed: {exc}") from exc
+
     if not check_ollama_model():
         raise SystemExit(
             "Ollama is not running or Llama 3.2 is missing. Start Ollama and run "
             "`ollama pull llama3.2`."
         )
 
-    expression, labels = _load_dataset(args.dataset, args.label_column)
     dataset_id = args.dataset_id or args.dataset.stem.removesuffix(".csv")
     profile = profile_dataset(expression, labels, dataset_id=dataset_id)
     feature_ids = [str(item) for item in expression.columns]
+    print("Input validation report:")
+    for key, value in input_report.items():
+        print(f"  {key}: {value}")
     print(
         f"Loaded {dataset_id}: {len(expression)} samples × {len(feature_ids)} numeric features; "
         f"classes={profile['class_counts']}"
@@ -185,6 +208,11 @@ def main() -> None:
     if annotation_path is None and args.dataset.resolve() == DEFAULT_DATASET.resolve():
         annotation_path = DEFAULT_ANNOTATION
         platform = platform or "GPL80"
+    if annotation_path is not None and platform is None:
+        raise SystemExit(
+            "Input validation failed: --platform is required with a custom annotation "
+            "so platform-specific biological lookups are explicit."
+        )
 
     annotation: dict[str, list[str]] = {}
     annotation_source = args.annotation_source or "user-supplied platform annotation"
@@ -198,6 +226,13 @@ def main() -> None:
         )
         annotation_source = args.annotation_source or (
             DEFAULT_ANNOTATION_SOURCE if annotation_path == DEFAULT_ANNOTATION else str(annotation_path)
+        )
+        mapped = [feature_id for feature_id in feature_ids if feature_id in annotation]
+        ambiguous = [feature_id for feature_id in mapped if len(annotation[feature_id]) > 1]
+        print(
+            "Annotation coverage: "
+            f"{len(mapped)}/{len(feature_ids)} features mapped; "
+            f"{len(feature_ids) - len(mapped)} unmapped; {len(ambiguous)} ambiguous."
         )
         incidence, hashes = build_kegg_incidence(
             feature_ids,

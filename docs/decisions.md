@@ -458,6 +458,36 @@ When adding a decision, record its date, status (`decided; not implemented`,
 code/notebook and state the validation setup for any reported score. Keep
 exploratory and external-test results distinct.
 
+### Define a versioned input contract before generalizing the pipeline
+
+- **Decision:** Generalize first across labeled, tabular microarray expression
+  datasets with preserved sample IDs and feature IDs, explicit data/platform
+  metadata, and platform-matched annotations for biological context.
+- **Why:** Preprocessing and identifier meaning vary by platform and modality.
+  A clearly bounded contract prevents accidental use of a Golub-specific
+  assumption on another dataset and avoids claiming support for all medical
+  data.
+- **Implementation plan:** Validate shape, orientation, ID uniqueness, numeric
+  values, missing/non-finite data, label alignment/class counts, and whether
+  the requested stratified CV folds are feasible. Preserve feature IDs, report
+  annotation coverage, and disable pathway/Bio-RAG features when a verified
+  matching annotation is unavailable. Fit learned preprocessing within each
+  training fold.
+- **Baseline before this work:** The agent demo accepted a numeric CSV with
+  samples as rows and an embedded target column. The default Golub path has
+  GPL80 annotation and KEGG context. The new loader extends this input path,
+  but does not yet validate other platforms end to end.
+- **Implementation:** `src/agentfs/dataset_input.py` loads CSV/TSV inputs,
+  aligns separate labels by sample ID, reports aggregate validation metadata,
+  and checks class counts against the requested nested-CV folds. The CLI accepts
+  `--labels-file`, `--sample-id-column`, `--labels-id-column`, declared scale,
+  and preprocessing history. The old Golub file uses a warned row-order mode
+  because it has no sample-ID field.
+- **Status:** Input validation and the initial tabular loader are implemented;
+  platform adapters, fold-local preprocessing, independent-platform
+  validation, and machine-readable annotation coverage remain open. The CLI
+  reports annotation coverage as text and trusts the supplied platform ID.
+
 ### Parse current KEGG gene-list records by their names field
 
 - **Decision:** When a KEGG `list/{organism}` row has four tab-separated

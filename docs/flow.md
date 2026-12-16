@@ -101,6 +101,46 @@ Bio-Refiner reviews pathway records -> Challenger checks measured evidence -> Ju
 Print selected features, CV summaries, pathway support, and limitations
 ```
 
+## Generalization flow and input contract
+
+The next development phase targets labeled microarray datasets through one
+explicit input contract. It does not yet claim support for arbitrary medical
+data modalities. The detailed rules and current support limits are recorded
+in [`supported_inputs.md`](supported_inputs.md).
+
+```text
+Expression table + sample labels + dataset/platform configuration
+        |
+        v
+Validate dimensions, orientation, IDs, numeric values, labels, and CV feasibility
+        | invalid
+        +--> structured errors/warnings; stop before feature selection
+        |
+        v
+Apply declared, modality-appropriate preprocessing
+        | learned preprocessing is fitted within each training fold
+        v
+Load platform-specific feature annotation and report mapping coverage
+        | no valid mapping
+        +--> local non-biological selectors only; explain disabled Bio-RAG/hypergraph
+        |
+        v
+Run selectors and nested evaluation using dataset/platform configuration
+        |
+        v
+Report per-dataset predictive metrics, selection stability, annotation coverage,
+and supported-scope limitations
+```
+
+The initial loader implementation accepts CSV/TSV (also gzip-compressed)
+tables, either with an embedded target or with a separate labels table joined
+by sample ID. It validates feature IDs, numeric finite values, missing labels,
+class counts, and requested nested-CV fold feasibility. The legacy Golub file
+has no sample-ID column, so the same-table path records an explicit row-order
+alignment warning. This does not yet validate new platforms end to end or apply
+modality-specific transformations; it records declared expression scale and
+preprocessing without guessing either.
+
 ## Implemented stages
 
 ### 1. Prepare and identify the datasets
