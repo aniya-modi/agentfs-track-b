@@ -7,3 +7,12 @@ __pycache__/
 data/raw/
 .pytest_cache/
 .ruff_cache/
+.DS_Store
+.phase2-cache/
+.phase2-checkpoints/
+.phase2-results/
+*.pkl
+*.joblib
+*.tmp
+*.swp
+*~
