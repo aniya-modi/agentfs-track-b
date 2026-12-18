@@ -118,3 +118,36 @@ python examples/resolve_golub_context.py --limit 5
 
 See [`docs/track_b_month1.md`](docs/track_b_month1.md) for the Month 1 contract
 and completion checklist.
+
+## Bhumika's baseline and sensitivity runs
+
+Run the common 15-split selector comparison and the three-dataset HyperFS
+sensitivity sweep from the repository root:
+
+```powershell
+py examples/run_bhumika_baseline_suite.py
+py examples/run_bhumika_sensitivity.py
+py examples/run_knockoff_null_calibration.py --reps 50
+```
+
+The baseline runner writes `data/results/bhumika_baseline_suite.json`,
+`data/results/summary.csv`, and a critical-difference diagram. The sensitivity
+runner writes its JSON results and plot under `data/results/`. Both use the
+fixed KEGG response snapshot at `data/reference/kegg_hsa_mapping_snapshot.json`.
+The two CuMiDa matrices use fold-local top-variance screening; repeated GSE45827
+GSM rows are averaged before CV. The Colon matrix retains `att_*` positions and
+is therefore excluded from pathway-based comparisons. See the manuscript draft
+for the remaining validation limits, including the exploratory status of the
+Knockoff procedure and the currently unavailable local LLM runtime. The pathway
+group-lasso baseline uses overlapping pathway groups and appears in the updated
+summary for mapped datasets. To run the symbol-only LLM baseline, start Ollama,
+pull a model such as `llama3.2`, then run:
+
+```powershell
+$env:OLLAMA_MODEL = "llama3.2"
+py examples/run_bhumika_llm_select.py
+```
+
+The Knockoff calibration script compares same-data and independent-row variance
+screens under a synthetic Gaussian global null. It reports an empirical rate and
+interval as a diagnostic; it does not prove formal FDR control on biological data.

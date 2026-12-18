@@ -9,7 +9,11 @@ import numpy as np
 from sklearn.base import BaseEstimator, clone
 from sklearn.feature_selection import SelectKBest, f_classif
 
-from .baseline_selectors import LassoSelector, MRMRSelector
+from .baseline_selectors import (
+    ElasticNetSelector, GeneSymbolLLMSelector, LassoSelector, MRMRSelector,
+    PairwiseGraphSelector, PathwayGroupLassoSelector, RandomForestImportanceSelector, ReliefFSelector,
+    SVMRFESelector,
+)
 from .hypergraph_centrality import HypergraphCentralitySelector
 from .schemas import FeatureSelectionConfig
 
@@ -52,9 +56,11 @@ class FeatureSelectionToolRegistry:
         self,
         H: Any | None = None,
         cascade_filter_factory: Callable[[float], BaseEstimator] | None = None,
+        llm_symbol_scorer: Callable[[Sequence[str]], Sequence[float]] | None = None,
     ):
         self.H = H
         self.cascade_filter_factory = cascade_filter_factory
+        self.llm_symbol_scorer = llm_symbol_scorer
         self._specs: dict[str, ToolSpec] = {
             "hypergraph_centrality": ToolSpec(
                 name="hypergraph_centrality",
@@ -64,6 +70,18 @@ class FeatureSelectionToolRegistry:
                 ),
                 requires_hypergraph=True,
                 default_params={"spectral_weight": 0.4, "damping": 0.85},
+            ),
+            "pairwise_graph": ToolSpec(
+                name="pairwise_graph",
+                description="Ranks features using fold-local relevance propagated over gene co-membership adjacency H H^T.",
+                requires_hypergraph=True,
+                default_params={"graph_weight": 0.4},
+            ),
+            "pathway_group_lasso": ToolSpec(
+                name="pathway_group_lasso",
+                description="Fits multinomial logistic regression with overlapping KEGG pathway group penalties.",
+                requires_hypergraph=True,
+                default_params={"group_penalty": 0.05},
             ),
             "mrmr": ToolSpec(
                 name="mrmr",
@@ -83,6 +101,11 @@ class FeatureSelectionToolRegistry:
                 requires_hypergraph=False,
                 default_params={"C": 1.0},
             ),
+            "relief_f": ToolSpec("relief_f", "Ranks features by multiclass ReliefF nearest-hit/nearest-miss score.", False, {"n_neighbors": 10}),
+            "svm_rfe": ToolSpec("svm_rfe", "Linear SVM recursive feature elimination within the training fold.", False, {"C": 1.0, "step": 0.2}),
+            "elastic_net": ToolSpec("elastic_net", "Ranks features by elastic-net logistic coefficient magnitude.", False, {"C": 1.0, "l1_ratio": 0.5}),
+            "random_forest": ToolSpec("random_forest", "Ranks features by training-fold random-forest impurity importance.", False, {"n_estimators": 300}),
+            "llm_select": ToolSpec("llm_select", "Scores gene symbols only with an injected single-agent scorer; expression and labels are not sent.", False, {"provider": "injected"}),
         }
 
     def list_tools(self) -> list[dict[str, Any]]:
@@ -92,16 +115,18 @@ class FeatureSelectionToolRegistry:
                 "name": spec.name,
                 "description": spec.description,
                 "requires_hypergraph": spec.requires_hypergraph,
-                "available": (self.H is not None) if spec.requires_hypergraph else True,
+                "available": ((self.H is not None) if spec.requires_hypergraph else True)
+                and (self.llm_symbol_scorer is not None if name == "llm_select" else True),
                 "default_params": spec.default_params,
             }
-            for spec in self._specs.values()
+            for name, spec in self._specs.items()
         ]
 
     def build_selector(
         self,
         config: FeatureSelectionConfig,
         feature_indices: Sequence[int] | None = None,
+        gene_symbols: Sequence[str] | None = None,
     ) -> BaseEstimator:
         """Instantiate the requested selector from a validated ``FeatureSelectionConfig``."""
         if config.method == "hypergraph_centrality":
@@ -113,10 +138,37 @@ class FeatureSelectionToolRegistry:
             if feature_indices is not None:
                 H = H[np.asarray(feature_indices, dtype=int), :]
             return HypergraphCentralitySelector(H=H, top_k=config.k)
+        if config.method == "pairwise_graph":
+            if self.H is None:
+                raise ValueError("Method 'pairwise_graph' requires pathway incidence matrix H.")
+            H = self.H if feature_indices is None else self.H[np.asarray(feature_indices, dtype=int), :]
+            return PairwiseGraphSelector(H=H, top_k=config.k)
+        if config.method == "pathway_group_lasso":
+            if self.H is None:
+                raise ValueError("Method 'pathway_group_lasso' requires pathway incidence matrix H.")
+            H = self.H if feature_indices is None else self.H[np.asarray(feature_indices, dtype=int), :]
+            return PathwayGroupLassoSelector(H=H, top_k=config.k)
         if config.method == "mrmr":
             return MRMRSelector(top_k=config.k)
         if config.method == "lasso":
             return LassoSelector(top_k=config.k)
+        if config.method == "relief_f":
+            return ReliefFSelector(top_k=config.k)
+        if config.method == "svm_rfe":
+            return SVMRFESelector(top_k=config.k)
+        if config.method == "elastic_net":
+            return ElasticNetSelector(top_k=config.k)
+        if config.method == "random_forest":
+            return RandomForestImportanceSelector(top_k=config.k)
+        if config.method == "llm_select":
+            if self.llm_symbol_scorer is None:
+                raise ValueError("llm_select requires an injected gene-symbol-only scorer.")
+            if gene_symbols is None:
+                raise ValueError("llm_select requires verified gene symbols for every feature.")
+            symbols = list(gene_symbols)
+            if feature_indices is not None:
+                symbols = [symbols[int(i)] for i in feature_indices]
+            return GeneSymbolLLMSelector(gene_symbols=symbols, scorer=self.llm_symbol_scorer, top_k=config.k)
         raise ValueError(f"Unsupported selection method: {config.method}")
 
     def execute(
@@ -125,6 +177,7 @@ class FeatureSelectionToolRegistry:
         X_train: Any,
         y_train: Any,
         feature_ids: Sequence[str] | None = None,
+        gene_symbols: Sequence[str] | None = None,
         include_fallback_for_prediction: bool = True,
     ) -> ToolExecutionResult:
         """Fit a validated selector on training data and return selected columns.
@@ -140,6 +193,8 @@ class FeatureSelectionToolRegistry:
             raise ValueError(
                 f"Expected {n_features} feature_ids, received {len(feature_ids)}."
             )
+        if gene_symbols is not None and len(gene_symbols) != n_features:
+            raise ValueError(f"Expected {n_features} gene_symbols, received {len(gene_symbols)}.")
 
         cascade_applied = False
         stage1_candidate_indices: list[int] = []
@@ -149,7 +204,7 @@ class FeatureSelectionToolRegistry:
 
         # Optional cascade fit is kept separate so non-FDR fallback candidates can
         # be explicitly included for prediction without relabeling them as rejections.
-        if config.two_stage_cascade and n_features > config.k:
+        if config.two_stage_cascade and n_features > config.k and config.method != "llm_select":
             if self.cascade_filter_factory is not None:
                 cascade = clone(self.cascade_filter_factory(config.knockoff_fdr))
                 cascade.fit(X_arr, y_arr)
@@ -183,7 +238,7 @@ class FeatureSelectionToolRegistry:
             )
 
         X_candidates = X_arr[:, candidate_indices]
-        selector = self.build_selector(config, feature_indices=candidate_indices)
+        selector = self.build_selector(config, feature_indices=candidate_indices, gene_symbols=gene_symbols)
         selector.fit(X_candidates, y_arr)
         X_selected = selector.transform(X_candidates)
 

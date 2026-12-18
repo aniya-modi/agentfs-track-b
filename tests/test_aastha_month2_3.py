@@ -52,7 +52,10 @@ def test_tool_registry_contract_and_probe_mapping():
     registry = FeatureSelectionToolRegistry(H=H)
 
     tools = registry.list_tools()
-    assert {t["name"] for t in tools} == {"hypergraph_centrality", "mrmr", "lasso"}
+    assert {t["name"] for t in tools} >= {
+        "hypergraph_centrality", "pairwise_graph", "mrmr", "lasso", "relief_f",
+        "svm_rfe", "elastic_net", "random_forest", "llm_select",
+    }
 
     for method in ["hypergraph_centrality", "mrmr", "lasso"]:
         cfg = FeatureSelectionConfig(method=method, k=8, two_stage_cascade=True, knockoff_fdr=0.05)

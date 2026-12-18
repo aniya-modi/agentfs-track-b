@@ -1,0 +1,40 @@
+{
+  "status": "exploratory_simulation_not_a_formal_guarantee",
+  "design": {
+    "repetitions": 50,
+    "n": 240,
+    "p": 60,
+    "X": "multivariate Gaussian with AR(1) correlation 0.35",
+    "y": "balanced labels independently shuffled from X (global null)",
+    "knockoff_q": 0.1,
+    "stage1_candidates": 30,
+    "interpretation": "Under the global null, FDR equals the probability of at least one rejection."
+  },
+  "settings": {
+    "same_data_screen": {
+      "any_rejection": 0,
+      "rejections": 0,
+      "errors": [],
+      "completed_repetitions": 50,
+      "empirical_global_null_fdr": 0.0,
+      "wilson_95_ci": [
+        6.938893903907228e-18,
+        0.07134759913335872
+      ],
+      "mean_rejections": 0.0
+    },
+    "independent_screen": {
+      "any_rejection": 0,
+      "rejections": 0,
+      "errors": [],
+      "completed_repetitions": 50,
+      "empirical_global_null_fdr": 0.0,
+      "wilson_95_ci": [
+        6.938893903907228e-18,
+        0.07134759913335872
+      ],
+      "mean_rejections": 0.0
+    }
+  },
+  "limitation": "This finite simulation only probes the stated synthetic distribution. It does not verify model-X assumptions or establish FDR control on biological data."
+}

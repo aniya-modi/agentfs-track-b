@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from itertools import combinations
 from collections.abc import Mapping, Sequence
+from time import perf_counter
 from typing import Any, Callable
 
 import numpy as np
 import pandas as pd
+from scipy import sparse
 from sklearn.base import BaseEstimator, TransformerMixin, clone
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -19,6 +21,7 @@ from sklearn.preprocessing import StandardScaler
 from .agent_state import AgentState
 from .metadata_profiler import profile_dataset
 from .schemas import AgentDebateDecision, FeatureSelectionConfig, ProbeGeneContext
+from .statistics import bootstrap_mean_ci, nogueira_stability_index
 from .tool_registry import FeatureSelectionToolRegistry, ToolExecutionResult
 
 
@@ -42,6 +45,7 @@ class AgentRegistrySelector(BaseEstimator, TransformerMixin):
         dataset_id: str,
         feature_ids: Sequence[str] | None = None,
         gene_contexts: Sequence[ProbeGeneContext] = (),
+        gene_symbols: Sequence[str] | None = None,
         include_fallback_for_prediction: bool = True,
     ) -> None:
         self.registry = registry
@@ -49,6 +53,7 @@ class AgentRegistrySelector(BaseEstimator, TransformerMixin):
         self.dataset_id = dataset_id
         self.feature_ids = feature_ids
         self.gene_contexts = gene_contexts
+        self.gene_symbols = gene_symbols
         self.include_fallback_for_prediction = include_fallback_for_prediction
 
     def __sklearn_clone__(self) -> AgentRegistrySelector:
@@ -59,6 +64,7 @@ class AgentRegistrySelector(BaseEstimator, TransformerMixin):
             dataset_id=self.dataset_id,
             feature_ids=self.feature_ids,
             gene_contexts=self.gene_contexts,
+            gene_symbols=self.gene_symbols,
             include_fallback_for_prediction=self.include_fallback_for_prediction,
         )
 
@@ -93,6 +99,15 @@ class AgentRegistrySelector(BaseEstimator, TransformerMixin):
             for context in self.gene_contexts
             if context.probe_id in id_set
         ]
+        symbols = list(self.gene_symbols) if self.gene_symbols is not None else None
+        if symbols is None and contexts:
+            symbol_by_probe = {
+                context.probe_id: context.gene_symbol
+                for context in contexts
+                if context.status == "resolved" and context.gene_symbol
+            }
+            if all(probe_id in symbol_by_probe for probe_id in ids):
+                symbols = [str(symbol_by_probe[probe_id]) for probe_id in ids]
         state: AgentState = {
             "dataset_id": self.dataset_id,
             "metadata_profile": profile,
@@ -120,6 +135,7 @@ class AgentRegistrySelector(BaseEstimator, TransformerMixin):
             X_arr,
             y_arr,
             feature_ids=ids,
+            gene_symbols=symbols,
             include_fallback_for_prediction=self.include_fallback_for_prediction,
         )
         self.decision_ = decision
@@ -188,6 +204,40 @@ def jaccard_stability_index(selected_sets: list[np.ndarray]) -> float:
     return float(np.mean(scores))
 
 
+def _selection_metadata(
+    selector: Any, selected: np.ndarray, X_train: np.ndarray,
+    pathway_incidence: Any | None = None,
+) -> tuple[float, float | None]:
+    """Return training-fold feature redundancy and pathway coverage, when available."""
+    X_selected = np.asarray(X_train, dtype=float)[:, selected]
+    if X_selected.shape[1] < 2:
+        redundancy = 0.0
+    else:
+        corr = np.corrcoef(X_selected, rowvar=False)
+        upper = np.triu_indices(X_selected.shape[1], k=1)
+        redundancy = float(np.nanmean(np.nan_to_num(np.abs(corr[upper]), nan=0.0)))
+
+    base = selector
+    row_indices = selected
+    if hasattr(selector, "selector_") and hasattr(selector, "candidate_indices_"):
+        base = selector.selector_
+        row_indices = base.get_support(indices=True)
+    H = getattr(base, "H", None)
+    if H is None and pathway_incidence is not None:
+        H = pathway_incidence
+        row_indices = selected
+    if H is None and hasattr(selector, "registry"):
+        H = selector.registry.H
+        row_indices = selected
+    if H is None:
+        return redundancy, None
+    if H.shape[0] != X_train.shape[1] and H.shape[0] <= int(np.max(row_indices, initial=-1)):
+        return redundancy, None
+    degrees = np.asarray(sparse.csr_matrix(H)[row_indices, :].sum(axis=1)).ravel()
+    coverage = float(np.mean(degrees > 0)) if len(degrees) else 0.0
+    return redundancy, coverage
+
+
 def run_repeated_nested_cv(
     X: np.ndarray,
     y: np.ndarray,
@@ -198,6 +248,7 @@ def run_repeated_nested_cv(
     inner_splits: int = 3,
     random_state: int = 42,
     feature_ids: Sequence[str] | None = None,
+    pathway_incidence: Any | None = None,
 ) -> dict[str, Any]:
     """Evaluate a feature selector + LogisticRegression inside leakage-safe nested CV."""
     X_arr = np.asarray(X)
@@ -219,9 +270,11 @@ def run_repeated_nested_cv(
     selected_indices: list[np.ndarray] = []
     fold_metrics: list[dict[str, Any]] = []
 
+    evaluation_started = perf_counter()
     for fold_number, (train_idx, test_idx) in enumerate(
         outer_cv.split(X_arr, y_arr), start=1
     ):
+        fold_started = perf_counter()
         X_train, X_test = X_arr[train_idx], X_arr[test_idx]
         y_train, y_test = y_arr[train_idx], y_arr[test_idx]
 
@@ -242,16 +295,23 @@ def run_repeated_nested_cv(
         inner_cv = StratifiedKFold(
             n_splits=inner_splits, shuffle=True, random_state=random_state
         )
-        search = GridSearchCV(
-            pipe,
-            param_grid=param_grid,
-            cv=inner_cv,
-            scoring="balanced_accuracy",
-            n_jobs=1,
-            refit=True,
-        )
-        search.fit(X_train, y_train)
-        best_pipe = search.best_estimator_
+        if param_grid and all(len(values) == 1 for values in param_grid.values()):
+            # With singleton grids there is no tuning decision to validate in
+            # inner CV. Fit the fixed pipeline once per outer training fold.
+            best_params = {key: values[0] for key, values in param_grid.items()}
+            best_pipe = pipe.set_params(**best_params).fit(X_train, y_train)
+        else:
+            search = GridSearchCV(
+                pipe,
+                param_grid=param_grid,
+                cv=inner_cv,
+                scoring="balanced_accuracy",
+                n_jobs=1,
+                refit=True,
+            )
+            search.fit(X_train, y_train)
+            best_pipe = search.best_estimator_
+            best_params = search.best_params_
         y_pred = best_pipe.predict(X_test)
 
         accs.append(accuracy_score(y_test, y_pred))
@@ -260,6 +320,10 @@ def run_repeated_nested_cv(
         selector = best_pipe.named_steps["selector"]
         selected = np.asarray(selector.get_support(indices=True), dtype=int)
         selected_indices.append(selected)
+        X_imputed_train = best_pipe.named_steps["imputer"].transform(X_train)
+        redundancy, pathway_coverage = _selection_metadata(
+            selector, selected, X_imputed_train, pathway_incidence
+        )
 
         ids = (
             [str(feature_ids[int(i)]) for i in selected]
@@ -275,7 +339,10 @@ def run_repeated_nested_cv(
             "accuracy": float(accs[-1]),
             "balanced_accuracy": float(bal_accs[-1]),
             "macro_f1": float(f1s[-1]),
-            "best_params": search.best_params_,
+            "elapsed_seconds": float(perf_counter() - fold_started),
+            "selected_feature_redundancy": redundancy,
+            "selected_pathway_coverage": pathway_coverage,
+            "best_params": best_params,
             "selected_indices": selected.tolist(),
             "selected_feature_ids": ids,
         }
@@ -331,13 +398,27 @@ def run_repeated_nested_cv(
         if 0 < len(set_a) < X_arr.shape[1] and len(set_a) == len(set_b)
     )
     return {
+        "total_elapsed_seconds": float(perf_counter() - evaluation_started),
         "mean_accuracy": float(np.mean(accs)),
         "std_accuracy": float(np.std(accs)),
+        "accuracy_bootstrap_ci": list(bootstrap_mean_ci(accs)),
         "mean_balanced_accuracy": float(np.mean(bal_accs)),
         "std_balanced_accuracy": float(np.std(bal_accs)),
+        "balanced_accuracy_bootstrap_ci": list(bootstrap_mean_ci(bal_accs)),
         "mean_macro_f1": float(np.mean(f1s)),
         "std_macro_f1": float(np.std(f1s)),
+        "macro_f1_bootstrap_ci": list(bootstrap_mean_ci(f1s)),
         "jaccard_stability": jaccard_stability_index(selected_indices),
+        "nogueira_stability": nogueira_stability_index(selected_indices, X_arr.shape[1]),
+        "mean_selected_feature_redundancy": float(np.mean([
+            fold["selected_feature_redundancy"] for fold in fold_metrics
+        ])),
+        "mean_selected_pathway_coverage": (
+            float(np.mean([fold["selected_pathway_coverage"] for fold in fold_metrics
+                           if fold["selected_pathway_coverage"] is not None]))
+            if any(fold["selected_pathway_coverage"] is not None for fold in fold_metrics)
+            else None
+        ),
         "kuncheva_stability": kuncheva_stability_index(
             selected_indices, n_total_features=X_arr.shape[1]
         ),
@@ -356,6 +437,7 @@ def run_agent_repeated_nested_cv(
     dataset_id: str,
     feature_ids: Sequence[str] | None = None,
     gene_contexts: Sequence[ProbeGeneContext] = (),
+    gene_symbols: Sequence[str] | None = None,
     classifier_c_values: Sequence[float] = (0.1, 1.0, 10.0),
     n_splits: int = 5,
     n_repeats: int = 3,
@@ -380,6 +462,7 @@ def run_agent_repeated_nested_cv(
             dataset_id=dataset_id,
             feature_ids=ids,
             gene_contexts=gene_contexts,
+            gene_symbols=gene_symbols,
             include_fallback_for_prediction=include_fallback_for_prediction,
         )
 
@@ -393,4 +476,5 @@ def run_agent_repeated_nested_cv(
         inner_splits=inner_splits,
         random_state=random_state,
         feature_ids=ids,
+        pathway_incidence=registry.H,
     )

@@ -7,7 +7,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
-SelectionMethod = Literal["hypergraph_centrality", "mrmr", "lasso"]
+SelectionMethod = Literal[
+    "hypergraph_centrality", "pairwise_graph", "mrmr", "lasso", "relief_f",
+    "svm_rfe", "elastic_net", "random_forest", "llm_select", "pathway_group_lasso",
+]
 MappingStatus = Literal[
     "resolved",
     "unmapped_probe",
