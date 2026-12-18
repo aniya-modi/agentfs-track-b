@@ -88,6 +88,261 @@ below are exploratory and apply to the stated dataset and validation setup.
   univariate baseline. It remains useful as an interpretable experiment, not a
   demonstrated accuracy gain.
 
+### Add a separate pathway-coverage-greedy selector
+
+- **Decision:** Keep the existing complementary/redundancy selector as a
+  baseline and add a separate coverage-greedy selector.
+- **Formula:** For a selected set \(S\), use
+  `F(S) = sum(relevance(g) for g in S) + lambda_c * sum(w_e for covered pathways e)`,
+  where the default `sqrt` weighting uses `w_e = 1 / sqrt(|e|)`. The
+  implementation also supports inverse (`1 / |e|`) and uniform (`1`) weights.
+  The greedy marginal gain for adding gene `g` is
+  `relevance(g) + lambda_c * sum(w_e for pathways newly covered by g)`.
+- **Implementation:** `src/agentfs/coverage_greedy.py` provides a pure
+  `coverage_greedy` function and a sklearn-compatible
+  `CoverageGreedySelector`. The selector supports normalized F-score relevance
+  and the existing hypergraph-propagated relevance as separate variants.
+- **Nested-CV integration:** `examples/benchmark_feature_selectors.py` adds the
+  propagated-relevance selector to the existing repeated nested-CV runner with
+  the same outer splits, inner splits, imputation, scaling, classifier, and
+  random state as the other selectors. The initial grid tunes
+  `lambda_c` over `0.0`, `0.1`, and `0.5`, and separate fixed-coefficient
+  runs report the accuracy/coverage trade-off.
+- **Status:** Implemented as a separate experiment. It does not replace or
+  modify `BioStatSoftRedundancySelector`; both selectors can be compared on the
+  same nested-CV splits.
+
+### Conduct the M1-M5 ablation study
+
+- **Decision:** Compare fixed M1-M5 configurations on the same repeated
+  nested-CV splits, then compare real, degree-preserving randomized, and
+  absent hypergraphs for M5.
+- **Methods:** M1 uses F-score top-k relevance; M2 uses the existing
+  hypergraph-centrality selector; M3 uses the existing complementary
+  redundancy-aware selector; M4 uses coverage greedy with normalized F-score
+  relevance; M5 uses coverage greedy with hypergraph-propagated relevance.
+- **Comparisons:** M1 vs M2 tests propagation; M1 vs M4 tests the coverage
+  reward; M2 vs M5 tests coverage against the existing hypergraph selector;
+  M3 vs M5 tests the new objective against the existing complementary
+  approach; M4 vs M5 tests propagation; real vs randomized vs absent M5
+  hypergraphs tests whether genuine pathway structure contributes.
+- **Implementation:** `examples/ablation_feature_selectors.py` runs the
+  experiment and prints paired balanced-accuracy and macro-F1 differences.
+  The randomized hypergraph preserves gene membership counts and pathway
+  sizes through degree-preserving edge swaps.
+- **Observed Golub result:** The full 5-fold × 3-repeat run gave mean balanced
+  accuracy of 0.9656 for M1, 0.9689 for M2, 0.9278 for M3, 0.9526 for M4,
+  0.9444 for M5 real, 0.9474 for M5 randomized, and 0.9656 for M5 absent.
+  Paired balanced-accuracy differences were M1-M2 +0.0033, M1-M4 -0.0130,
+  M2-M5 -0.0244, M3-M5 +0.0167, M4-M5 -0.0081, real-random +0.0030, and
+  real-no-hypergraph +0.0211. The differences were small relative to their
+  fold-level variability; the run does not establish a predictive gain from
+  coverage or genuine pathway structure.
+- **Complete metric result:** The corrected full metric run reported
+  Jaccard/Kuncheva/Nogueira
+  stability of   0.5470/0.7029/0.7029 for M1, 0.6091/0.7533/0.7533 for M2,
+  0.3292/0.4896/0.4896 for M3, 0.4155/0.5811/0.5811 for M4,
+  0.6093/0.7529/0.7529 for M5 real, 0.6363/0.7740/0.7740 for M5 randomized,
+  and 0.5470/0.7029/0.7029 for M5 absent.
+  M4 had the lowest mean absolute selected-feature correlation (0.2668) and
+  highest mean pathway coverage (0.9195), while M5 real had 0.2765 correlation
+  and 0.7472 pathway coverage. M3 selected only unannotated genes in the
+  reported fold aggregates, with an unannotated-gene proportion of 1.0000.
+  M5 absent now uses the original KEGG matrix for coverage evaluation; its
+  0.1947 unannotated-gene proportion matches M1 because the two methods
+  selected identical feature sets in all 15 folds. Runtime was approximately
+  0.13-0.15 seconds per outer fold in this local environment.
+- **Nogueira correction:** The original implementation used population
+  variance (`ddof=0`) and a Bernoulli denominator, producing approximately
+  zero for every method. The reference formula uses sample variance
+  (`ddof=1`) with `q = mean_k / n_features`. A full-Golub M1 diagnostic
+  confirmed a `(15, 7129)` matrix, 50 ones in every row, valid original
+  indices, and exact equality between Nogueira and mean pairwise Kuncheva:
+  `0.7028684169811448`. The old zero-valued Nogueira results must not be used.
+
+### Investigate M3 and no-hypergraph annotation results
+
+- **M5 no-hypergraph:** The selector receives an empty incidence matrix, but
+  coverage is evaluated with the original KEGG matrix. M1 and M5 no-hypergraph
+  selected identical feature indices in all 15 outer folds. Their balanced
+  accuracy, correlation, coverage, and unannotated-gene proportions therefore
+  match.
+- **M3:** The selector receives the original KEGG matrix and retains original
+  feature indices. A full-Golub first-fold diagnostic showed that all 150
+  candidate genes in M3's candidate pool were unannotated, and all 50 selected
+  genes were unannotated. The result is therefore genuine selector behavior,
+  not an evaluation-matrix bug.
+- **Likely mechanism:** `_rank_scores` falls back to the original gene score
+  for genes with no pathway membership. In M3's blended relevance, those
+  unannotated genes can receive a higher score than annotated genes whose
+  propagated pathway score is lower. The candidate pool is then entirely
+  unannotated, and the redundancy penalty cannot recover annotated candidates.
+- **Status:** M5 no-hypergraph evaluation is corrected. M3's unannotated
+  selection is documented as a behavior requiring a future design decision;
+  it should not be described as an annotation-evaluation bug.
+- **Status:** Implemented and executed on the Golub benchmark. The result is
+  exploratory and does not establish generalization or clinical validity.
+
+### Evaluate selection quality with the complete metric set
+
+- **Decision:** Report balanced accuracy, macro-F1, Jaccard stability,
+  Kuncheva stability, Nogueira stability, mean absolute selected-feature
+  correlation, unique pathway coverage, weighted pathway coverage,
+  unannotated-gene proportion, and runtime.
+- **Fold-local rule:** Correlations are calculated from the outer training
+  fold after its fitted median imputer. Selected indices come from the
+  fold-local selector. The KEGG incidence matrix is fixed external annotation
+  and is reused across folds.
+- **Coverage denominator:** Available pathways are non-empty pathways in the
+  feature universe. Pathway coverage is the fraction of available pathways
+  touched by the selected set. Weighted coverage normalizes the sum of
+  selected pathway weights by the sum of all available pathway weights.
+- **Stability:** Jaccard and Kuncheva remain available. Nogueira stability
+  uses the selection-indicator matrix and the Bernoulli variance denominator,
+  so it supports variable-size selected sets.
+- **Implementation:** `src/agentfs/evaluation.py` computes per-fold metrics
+  and aggregate means. `examples/ablation_feature_selectors.py` prints the
+  complete ablation table.
+- **Status:** Implemented. No Ollama or Llama setup is required because these
+  metrics are deterministic NumPy/SciPy/sklearn calculations.
+
+### Evaluate pathway-level stability
+
+- **Decision:** Compute pathway-level Jaccard and chance-corrected Nogueira
+  stability for `min_hits=1,2,3`, using the original KEGG matrix for every
+  method, including randomized and no-hypergraph controls.
+- **Baselines:** Compare each method with uniform random feature panels and
+  annotation-degree-matched random panels of the same panel size. The degree
+  matched baseline preserves each reference panel's annotation-degree
+  distribution as closely as possible.
+- **Interpretation:** Raw pathway Jaccard is not interpreted alone because
+  broad pathway coverage can create naturally high overlap. Nogueira and
+  random-panel baselines provide chance-corrected and null comparisons.
+- **Implementation:** `src/agentfs/evaluation.py` builds a run-by-pathway
+  selection matrix and computes one-, two-, and three-hit stability.
+  `examples/ablation_feature_selectors.py` prints the actual method,
+  uniform-random panel, and degree-matched panel results.
+- **Observed Golub result:** M1 pathway Jaccard at `min_hits=1,2,3` was
+  `0.7432/0.6079/0.5640`; M4 was `0.9445/0.7785/0.6206`; M5 real was
+  `0.9730/0.9167/0.9299`. M3 was `nan` because all selected genes were
+  unannotated. Uniform random-panel Jaccard was
+  `0.3483/0.1921/0.1461`. These values show that broad pathway coverage can
+  create high raw overlap and must be interpreted against the baselines.
+- **Status:** Implemented and executed on the Golub benchmark. No Ollama or
+  Llama setup is required.
+
+### Diagnose annotation bias and multi-hit coverage
+
+- **Decision:** Report annotation-degree diagnostics and multi-hit coverage
+  without changing the coverage-greedy optimization objective.
+- **Metrics:** Mean, maximum, and median pathways per selected gene; selected
+  genes with at least two or three pathways; unique mapped genes; and
+  single-, two-, and three-hit pathway coverage fractions `C1/C2/C3`.
+- **Controls:** Random 50-feature panels and annotation-degree-matched panels
+  use the same original KEGG matrix for coverage evaluation.
+- **Observed Golub result:** M4 selected genes with mean annotation degree
+  `15.1813`, maximum `121`, and median `8.2667`. It had `48.27` selected genes
+  with at least two pathways and `45.60` with at least three. Its
+  `C1/C2/C3` was `0.9195/0.5423/0.2776`. The degree-matched control had
+  `C1/C2/C3` `0.7102/0.5155/0.3373`.
+- **Interpretation:** M4's very high single-hit coverage is consistent with
+  its explicit coverage objective and with selecting heavily annotated genes.
+  However, its three-hit coverage is below the degree-matched control. This
+  indicates that high single-hit coverage alone does not establish broad,
+  deeply represented biological evidence. It may be spreading selections
+  thinly across pathways rather than representing many pathways by multiple
+  genes.
+- **Status:** Implemented and executed. These metrics are diagnostic only;
+  they do not change the selector objective.
+
+### Complete P0 randomized-hypergraph and sensitivity checks
+
+- **Decision:** Run M5 randomized across independent topology seeds and
+  evaluate M4/M5 over the full lambda grid, while keeping the random topology
+  fixed across all 15 folds within one seed.
+- **Randomized-seed results:** Seed 42 had 15 unique feature panels, 1 unique
+  pathway mask, 28 features in every panel, 203 pathways covered every fold,
+  171 never covered, and mean/min/max pathway coverage of 0.5472. Seed 43 had
+  15 panels, 6 masks, 27 common features, 216 always-covered pathways, and
+  150 never-covered pathways. Seed 44 had 15 panels, 3 masks, 27 common
+  features, 207 always-covered pathways, and 165 never-covered pathways.
+- **Mechanism check:** Seed 42's feature panels differed, but every fold
+  produced the same pathway mask. Its mean relevance was 0.8430 and mean
+  coverage reward was 0.4776; relevance dominated 554 of 750 greedy steps,
+  while coverage dominated 196. The top annotated selected feature contributed
+  59.61% of covered pathways on average and the top five contributed 86.70%.
+- **Randomization check:** Each seed preserved gene and pathway degrees,
+  reused one topology across all folds, and changed 54,272-54,532
+  memberships (about 1.72 times the original nonzero count).
+- **Lambda sensitivity:** M4's C1 coverage rose from 0.4352 at lambda 0 to
+  0.9457 at lambda 1; M5's C1 rose from 0.0000 at lambda 0/0.01 to 0.9008 at
+  lambda 1. M5's 0.05/0.10 settings selected only unannotated features in the
+  reported fold aggregates.
+- **Status:** Implemented and executed. The P0 table is printed by
+  `examples/ablation_feature_selectors.py` and includes the consolidated,
+  lambda-sensitivity, and randomization-seed outputs.
+
+### Resolve lambda-zero equivalence
+
+- **Finding:** M4 at `lambda_c=0` was identical to M1 in every one of the 15
+  outer folds. M5 at `lambda_c=0` was identical to the matched propagated
+  top-k baseline in every fold, but was not identical to M2.
+- **Why:** M2 uses spectral hypergraph centrality, whereas M5's
+  `lambda_c=0` form ranks propagated relevance and selects the top k. M2 and
+  M5 are therefore intentionally different configurations.
+- **Coverage:** M5 at `lambda_c=0` reported zero pathway coverage in every
+  fold because its propagated relevance selected only unannotated genes.
+  M2 retained non-empty pathway representation.
+- **Status:** Implemented a `PropagatedTopKSelector` matched baseline and
+  fold-level lambda-zero diagnostics. Regression tests verify M1/M4 equality
+  and M5/matched propagated top-k equality.
+
+### Run reduced P1 feature-budget and weighting experiments
+
+- **Feature budgets:** M4/M5 were evaluated at k=20, 50, and 100 with
+  `lambda_c=0.5` and sqrt weighting.
+- **Observed k=50:** M4 balanced accuracy was 0.9526 and M5 was 0.9444.
+  M4 C1/C2/C3 was 0.9195/0.5423/0.2776; M5 was 0.7472/0.3278/0.1112.
+- **Weighting:** At k=50 and lambda=0.5, uniform weighting gave M4 C1 0.9540
+  and M5 C1 0.9641. Sqrt gave M4 0.9195 and M5 0.7472. Inverse gave M4
+  0.8284 and M5 0.3127. These results show that weighting changes both
+  coverage and predictive metrics; no weighting scheme establishes a general
+  predictive gain.
+- **Complete report:** The P1 table includes balanced accuracy, macro-F1,
+  feature and pathway stability, C1/C2/C3, correlation, concentration,
+  unique mapped genes, unannotated proportion, runtime, and random controls.
+
+### Implement M6 diminishing-return coverage
+
+- **M6a:** Logarithmic coverage without degree correction.
+- **M6b:** Degree-corrected capped-linear coverage.
+- **M6c:** Degree-corrected logarithmic coverage:
+  `F(S) = sum relevance(g) + lambda_c * sum w_e * log(1 + sum a_g)`
+  with `a_g = 1/sqrt(max(1,d_g))`.
+- **Implementation:** `src/agentfs/diminishing_coverage.py` provides a
+  sparse sklearn-compatible selector, incremental marginal gains, raw-score
+  output, and `coverage_normalization="max_initial"`.
+- **Status:** Implemented separately from M4 and existing selectors.
+
+### Evaluate M4/M6 fixed and inner-CV-tuned coefficients
+
+- **Fixed lambda=0.5:** M4 balanced accuracy was 0.9526; M6a 0.9489; M6b
+  0.9726; M6c 0.9726. M6b/M6c had the highest fixed-lambda balanced accuracy
+  in this run, but this is one small Golub experiment and does not establish
+  generalization.
+- **Fixed C1/C2/C3:** M4 0.9195/0.5423/0.2776; M6a
+  0.7563/0.5863/0.4566; M6b 0.8036/0.6616/0.5288; M6c
+  0.7968/0.6379/0.5119.
+- **Inner-CV tuned:** M4 selected mean lambda 0.1733; M6a 0.4133; M6b
+  0.1140; M6c 0.3500. M6a/M6b/M6c tuned balanced accuracies were
+  0.9689/0.9622/0.9656.
+- **Stability:** M6 fixed variants had higher feature Jaccard/Kuncheva/Nogueira
+  than M4 in this run. M6c fixed feature stability was
+  0.6275/0.7677/0.7677.
+- **Limitations:** These results are exploratory, use one dataset and one
+  validation setup, and do not demonstrate predictive improvement or clinical
+  validity.
+
 ### Reduce redundant selected genes
 
 - **Decision tested:** Add hard correlation pruning or a soft redundancy

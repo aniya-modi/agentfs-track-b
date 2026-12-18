@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import warnings
+from inspect import signature
 from typing import Any
 
 import numpy as np
@@ -56,9 +57,7 @@ class MRMRSelector(BaseEstimator, TransformerMixin):
         selected_local = [0]
         remaining = list(range(1, pool_size))
         while remaining and len(selected_local) < k:
-            redundancy = np.mean(
-                absolute_correlations[np.ix_(remaining, selected_local)], axis=1
-            )
+            redundancy = np.mean(absolute_correlations[np.ix_(remaining, selected_local)], axis=1)
             scores = relevance[candidates[remaining]] - redundancy
             best_position = int(np.argmax(scores))
             selected_local.append(remaining.pop(best_position))
@@ -108,14 +107,26 @@ class LassoSelector(BaseEstimator, TransformerMixin):
         self.scaler_ = StandardScaler().fit(X_arr)
         Z = self.scaler_.transform(X_arr)
 
-        self.classifier_ = LogisticRegression(
-            penalty="l1",
-            solver="liblinear",
-            C=float(self.C),
-            class_weight="balanced",
-            random_state=self.random_state,
-            max_iter=1000,
-        ).fit(Z, y_arr)
+        classifier_parameters = signature(LogisticRegression).parameters
+        if "alpha" in classifier_parameters:
+            classifier = LogisticRegression(
+                alpha=1.0 / float(self.C),
+                l1_ratio=1.0,
+                solver="newton-cd",
+                class_weight="balanced",
+                random_state=self.random_state,
+                max_iter=1000,
+            )
+        else:
+            classifier = LogisticRegression(
+                penalty="l1",
+                solver="liblinear",
+                C=float(self.C),
+                class_weight="balanced",
+                random_state=self.random_state,
+                max_iter=1000,
+            )
+        self.classifier_ = classifier.fit(Z, y_arr)
         coefficients = np.max(np.abs(self.classifier_.coef_), axis=0)
         self.support_ = np.sort(np.argsort(-coefficients, kind="mergesort")[:k])
         self.n_features_in_ = n_features
