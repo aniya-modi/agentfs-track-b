@@ -103,15 +103,14 @@ def _coverage_gain(
     feature_contributions: np.ndarray,
     variant: str,
 ) -> np.ndarray:
-    current = _coverage_score(contributions, weights, variant)
-    if variant == "m6a":
-        updated = np.log1p(contributions + 1.0) * weights
-    elif variant == "m6b":
-        updated = np.minimum(1.0, contributions + feature_contributions[:, None]) * weights
-    else:
-        updated = np.log1p(contributions + feature_contributions[:, None]) * weights
-    gain_matrix = updated - current[None, :]
-    return np.asarray(H.multiply(gain_matrix).sum(axis=1)).ravel()
+    # Evaluate marginal rewards only on nonzero memberships.
+    col = H.indices
+    mass = np.repeat(feature_contributions, np.diff(H.indptr))
+    updated = _coverage_score(contributions[col] + mass, weights[col], variant)
+    delta = updated - _coverage_score(contributions, weights, variant)[col]
+    return np.asarray(
+        sparse.csr_matrix((delta * H.data, H.indices, H.indptr), shape=H.shape).sum(axis=1)
+    ).ravel()
 
 
 def diminishing_coverage_greedy(
@@ -165,6 +164,10 @@ def diminishing_coverage_greedy(
         normalization_scale = 1.0 / maximum if maximum > 0 else 1.0
 
     for step in range(k_int):
+        remaining = ~selected_mask
+        relevance_only_winner = int(
+            np.flatnonzero(remaining)[np.argmax(relevance_array[remaining])]
+        )
         raw_gain = _coverage_gain(
             H_csr,
             contributions,
@@ -186,6 +189,15 @@ def diminishing_coverage_greedy(
                 "raw_coverage_gain": float(raw_gain[best]),
                 "normalized_coverage_gain": float(normalized_gain[best]),
                 "marginal_gain": float(gains[best]),
+                "relevance_only_winner": relevance_only_winner,
+                "coverage_changed_winner": bool(best != relevance_only_winner),
+                "relevance_rank": int(
+                    np.sum(relevance_array > relevance_array[best])
+                    + np.sum(
+                        (relevance_array == relevance_array[best]) & (np.arange(n_features) < best)
+                    )
+                    + 1
+                ),
                 "new_pathways": new_pathways.tolist(),
                 "has_pathway_evidence": bool(pathways.size),
             }

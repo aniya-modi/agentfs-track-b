@@ -46,7 +46,8 @@ def _validate_inputs(
     k: int,
     lambda_c: float,
     weighting: str,
-) -> tuple[np.ndarray, sparse.csr_matrix, int, float, str]:
+    coverage_normalization: str,
+) -> tuple[np.ndarray, sparse.csr_matrix, int, float, str, str]:
     relevance_array = np.asarray(relevance, dtype=float).reshape(-1)
     H_csr = sparse.csr_matrix(H, dtype=float, copy=True)
     H_csr.sum_duplicates()
@@ -75,8 +76,17 @@ def _validate_inputs(
         raise ValueError("Relevance must be finite and non-negative")
     if weighting not in {"sqrt", "inverse", "uniform"}:
         raise ValueError("Unknown weighting scheme")
+    if coverage_normalization not in {"none", "max_initial"}:
+        raise ValueError("Unknown coverage normalization")
 
-    return relevance_array, H_csr, k_int, lambda_c_float, weighting
+    return (
+        relevance_array,
+        H_csr,
+        k_int,
+        lambda_c_float,
+        weighting,
+        coverage_normalization,
+    )
 
 
 def coverage_greedy(
@@ -85,6 +95,7 @@ def coverage_greedy(
     k: int,
     lambda_c: float = 0.5,
     weighting: str = "sqrt",
+    coverage_normalization: str = "none",
 ) -> dict[str, Any]:
     """Select genes by greedy marginal gain from relevance and pathway coverage.
 
@@ -98,8 +109,20 @@ def coverage_greedy(
     At each step, the marginal gain is relevance plus the reward for pathways
     the gene would newly cover.
     """
-    relevance_array, H_csr, k_int, lambda_c_float, weighting = _validate_inputs(
-        relevance, H, k, lambda_c, weighting
+    (
+        relevance_array,
+        H_csr,
+        k_int,
+        lambda_c_float,
+        weighting,
+        coverage_normalization,
+    ) = _validate_inputs(
+        relevance,
+        H,
+        k,
+        lambda_c,
+        weighting,
+        coverage_normalization,
     )
     n_features = relevance_array.shape[0]
     n_pathways = H_csr.shape[1]
@@ -116,10 +139,20 @@ def coverage_greedy(
     covered = np.zeros(n_pathways, dtype=bool)
     selected: list[int] = []
     history: list[dict[str, Any]] = []
+    initial_gain = np.asarray(H_csr @ pathway_weights).ravel()
+    normalization_scale = 1.0
+    if coverage_normalization == "max_initial":
+        maximum = float(np.max(initial_gain))
+        normalization_scale = 1.0 / maximum if maximum > 0 else 1.0
 
     for step in range(k_int):
+        remaining = ~selected_mask
+        relevance_only_winner = int(
+            np.flatnonzero(remaining)[np.argmax(relevance_array[remaining])]
+        )
         remaining_weights = pathway_weights * (~covered)
-        coverage_gain = np.asarray(H_csr @ remaining_weights).ravel()
+        raw_coverage_gain = np.asarray(H_csr @ remaining_weights).ravel()
+        coverage_gain = normalization_scale * raw_coverage_gain
         gains = relevance_array + lambda_c_float * coverage_gain
         gains[selected_mask] = -np.inf
         best = int(np.argmax(gains))
@@ -134,8 +167,20 @@ def coverage_greedy(
                 "step": step + 1,
                 "gene_index": best,
                 "relevance": float(relevance_array[best]),
+                "raw_coverage_gain": float(raw_coverage_gain[best]),
                 "coverage_gain": float(coverage_gain[best]),
+                "normalized_coverage_gain": float(coverage_gain[best]),
+                "normalization_scale": normalization_scale,
                 "marginal_gain": float(gains[best]),
+                "relevance_only_winner": relevance_only_winner,
+                "coverage_changed_winner": bool(best != relevance_only_winner),
+                "relevance_rank": int(
+                    np.sum(relevance_array > relevance_array[best])
+                    + np.sum(
+                        (relevance_array == relevance_array[best]) & (np.arange(n_features) < best)
+                    )
+                    + 1
+                ),
                 "new_pathways": new_pathways.tolist(),
                 "has_pathway_evidence": bool(pathways.size),
             }
@@ -147,14 +192,19 @@ def coverage_greedy(
 
     selected_indices = np.asarray(selected, dtype=int)
     covered_pathways = np.flatnonzero(covered)
+    raw_coverage = float(pathway_weights[covered].sum())
+    normalized_coverage = normalization_scale * raw_coverage
     return {
         "selected_indices": selected_indices,
         "covered_pathways": covered_pathways,
         "n_covered": int(covered.sum()),
-        "weighted_coverage": float(pathway_weights[covered].sum()),
+        "weighted_coverage": raw_coverage,
+        "normalization_scale": normalization_scale,
         "objective": float(
-            relevance_array[selected_indices].sum()
-            + lambda_c_float * pathway_weights[covered].sum()
+            relevance_array[selected_indices].sum() + lambda_c_float * normalized_coverage
+        ),
+        "raw_objective": float(
+            relevance_array[selected_indices].sum() + lambda_c_float * raw_coverage
         ),
         "history": history,
     }
@@ -175,12 +225,14 @@ class CoverageGreedySelector(BaseEstimator, TransformerMixin):
         lambda_c: float = 0.5,
         relevance_mode: str = "gene",
         weighting: str = "sqrt",
+        coverage_normalization: str = "none",
     ):
         self.H = H
         self.top_k = top_k
         self.lambda_c = lambda_c
         self.relevance_mode = relevance_mode
         self.weighting = weighting
+        self.coverage_normalization = coverage_normalization
 
     def fit(self, X: Any, y: Any) -> CoverageGreedySelector:
         X_array = np.asarray(X, dtype=float)
@@ -203,6 +255,7 @@ class CoverageGreedySelector(BaseEstimator, TransformerMixin):
             self.top_k,
             lambda_c=self.lambda_c,
             weighting=self.weighting,
+            coverage_normalization=self.coverage_normalization,
         )
         selection_order = result["selected_indices"]
         self.selection_order_ = selection_order

@@ -19,15 +19,18 @@ from agentfs.coverage_greedy import CoverageGreedySelector, PropagatedTopKSelect
 from agentfs.diminishing_coverage import DiminishingCoverageSelector
 from agentfs.evaluation import (
     annotation_degree_metrics,
+    gene_level_pathway_metrics,
     pathway_hit_coverage,
     pathway_jaccard_stability_by_hits,
     pathway_nogueira_stability_by_hits,
+    pathway_universe_audit,
+    probe_annotation_audit,
     run_repeated_nested_cv,
     unique_mapped_gene_count,
 )
 from agentfs.hypergraph_centrality import HypergraphCentralitySelector
 from agentfs.hypergraph_experiments import BioStatSoftRedundancySelector, _rank_scores
-from agentfs.kegg import build_kegg_incidence
+from agentfs.kegg import build_gene_pathway_memberships, build_kegg_incidence
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 GOLUB_PATH = PROJECT_ROOT / "data/reference/golub_hu6800.csv.gz"
@@ -302,7 +305,7 @@ def _top_concentration(
     return float(np.mean(top1_values)), float(np.mean(top5_values))
 
 
-def _coverage_induced_selection_rate(
+def _coverage_dominant_step_rate(
     selector_history: list[list[dict[str, Any]]],
     lambda_c: float,
 ) -> float:
@@ -317,7 +320,7 @@ def _coverage_induced_selection_rate(
     return coverage_dominant / total if total else 0.0
 
 
-def _m6_coverage_induced_selection_rate(
+def _m6_coverage_dominant_step_rate(
     selector_history: list[list[dict[str, Any]]],
     lambda_c: float,
 ) -> float:
@@ -332,7 +335,7 @@ def _m6_coverage_induced_selection_rate(
     return coverage_dominant / total if total else 0.0
 
 
-def _coverage_induced_selection_rate_from_result(
+def _coverage_dominant_step_rate_from_result(
     result: dict[str, Any],
     *,
     is_m6: bool,
@@ -354,6 +357,23 @@ def _coverage_induced_selection_rate_from_result(
     return coverage_dominant / total if total else 0.0
 
 
+def _coverage_induced_selection_rate_from_result(
+    result: dict[str, Any],
+) -> float:
+    changed = 0
+    total = 0
+    for fold_history in result["selector_history"]:
+        for item in fold_history:
+            if "coverage_changed_winner" not in item:
+                raise ValueError(
+                    "Historical selector history lacks coverage_changed_winner; "
+                    "rerun this experiment."
+                )
+            changed += int(bool(item["coverage_changed_winner"]))
+            total += 1
+    return changed / total if total else 0.0
+
+
 def _complete_method_row(
     name: str,
     result: dict[str, Any],
@@ -362,6 +382,7 @@ def _complete_method_row(
     is_m6: bool,
     probe_ids: list[str] | None = None,
     probe_to_gene: Any | None = None,
+    gene_to_pathways: Any | None = None,
 ) -> dict[str, Any]:
     degree_rows = [
         annotation_degree_metrics(H, selected) for selected in result["selected_indices"]
@@ -385,10 +406,38 @@ def _complete_method_row(
         if probe_ids is not None and probe_to_gene is not None
         else None
     )
-    coverage_rate = _coverage_induced_selection_rate_from_result(
+    coverage_dominant_rate = _coverage_dominant_step_rate_from_result(
         result,
         is_m6=is_m6,
     )
+    coverage_induced_rate = _coverage_induced_selection_rate_from_result(result)
+    annotation_rows = (
+        [
+            probe_annotation_audit(
+                probe_ids,
+                selected,
+                probe_to_gene,
+                gene_to_pathways,
+            )
+            for selected in result["selected_indices"]
+        ]
+        if probe_ids is not None and probe_to_gene is not None
+        else []
+    )
+    gene_metrics = (
+        [
+            gene_level_pathway_metrics(
+                probe_ids,
+                selected,
+                probe_to_gene,
+                gene_to_pathways,
+            )
+            for selected in result["selected_indices"]
+        ]
+        if probe_ids is not None and probe_to_gene is not None
+        else []
+    )
+    universe = pathway_universe_audit(H)
     return {
         "Method": name,
         "Accuracy": (f"{result['mean_accuracy']:.4f} ± {result['std_accuracy']:.4f}"),
@@ -417,9 +466,53 @@ def _complete_method_row(
         "Genes >=3 pathways": f"{np.mean([row[4] for row in degree_rows]):.2f}",
         "Top-one concentration": f"{top1:.4f}",
         "Top-five concentration": f"{top5:.4f}",
-        "Coverage-induced selection rate": f"{coverage_rate:.4f}",
+        "coverage_dominant_step_rate": f"{coverage_dominant_rate:.4f}",
+        "coverage_induced_selection_rate": f"{coverage_induced_rate:.4f}",
         "Unique mapped genes": (f"{unique_genes:.2f}" if unique_genes is not None else "N/A"),
         "Unannotated proportion": (f"{result['mean_unannotated_gene_proportion']:.4f}"),
+        "Selected probes": (
+            f"{np.mean([row['selected_probe_count'] for row in annotation_rows]):.2f}"
+            if annotation_rows
+            else "N/A"
+        ),
+        "Selected annotated probes": (
+            f"{np.mean([row['selected_annotated_probe_count'] for row in annotation_rows]):.2f}"
+            if annotation_rows
+            else "N/A"
+        ),
+        "Selected unannotated probes": (
+            f"{np.mean([row['selected_unannotated_probe_count'] for row in annotation_rows]):.2f}"
+            if annotation_rows
+            else "N/A"
+        ),
+        "Multiple-gene probes": (
+            f"{np.mean([row['multiple_gene_probe_count'] for row in annotation_rows]):.2f}"
+            if annotation_rows
+            else "N/A"
+        ),
+        "Duplicate probe-gene count": (
+            f"{np.mean([row['duplicate_probe_gene_count'] for row in annotation_rows]):.2f}"
+            if annotation_rows
+            else "N/A"
+        ),
+        "Gene C1": (
+            f"{np.mean([row['c1'] for row in gene_metrics if row['available']]):.4f}"
+            if gene_metrics and all(row["available"] for row in gene_metrics)
+            else "Unavailable"
+        ),
+        "Gene C2": (
+            f"{np.mean([row['c2'] for row in gene_metrics if row['available']]):.4f}"
+            if gene_metrics and all(row["available"] for row in gene_metrics)
+            else "Unavailable"
+        ),
+        "Gene C3": (
+            f"{np.mean([row['c3'] for row in gene_metrics if row['available']]):.4f}"
+            if gene_metrics and all(row["available"] for row in gene_metrics)
+            else "Unavailable"
+        ),
+        "Total pathway columns": universe["total_pathway_columns"],
+        "Available pathways": universe["non_empty_available_pathways"],
+        "Empty pathways": universe["empty_pathways"],
         "Runtime (s)": f"{result['mean_runtime_seconds']:.4f}",
     }
 
@@ -444,12 +537,15 @@ def randomization_diagnostics(
     randomized_mask = randomized.astype(bool)
     changed = original_mask != randomized_mask
     changed_memberships = int(changed.sum())
+    replacement_fraction = changed_memberships / (2 * original.nnz)
     return {
         "shape": list(original.shape),
         "nnz": int(original.nnz),
         "randomized_nnz": int(randomized.nnz),
         "changed_memberships": changed_memberships,
-        "changed_membership_fraction": float(changed_memberships / original.nnz),
+        "raw_symmetric_difference": changed_memberships,
+        "original_membership_replacement_fraction": float(replacement_fraction),
+        "changed_membership_fraction": float(replacement_fraction),
         "row_degrees_preserved": bool(
             np.array_equal(
                 np.asarray(original.sum(axis=1)).ravel(),
@@ -900,8 +996,11 @@ def run_lambda_sensitivity(
                     ),
                     "Top-one concentration": f"{top1:.4f}",
                     "Top-five concentration": f"{top5:.4f}",
-                    "Coverage-induced selection rate": (
-                        f"{_coverage_induced_selection_rate(result['selector_history'], lambda_c):.4f}"
+                    "coverage_dominant_step_rate": (
+                        f"{_coverage_dominant_step_rate(result['selector_history'], lambda_c):.4f}"
+                    ),
+                    "coverage_induced_selection_rate": (
+                        f"{_coverage_induced_selection_rate_from_result(result):.4f}"
                     ),
                     "Unique mapped genes": (
                         f"{unique_genes:.2f}" if unique_genes is not None else "N/A"
@@ -1307,15 +1406,19 @@ def run_m6_evaluation(
     random_state: int = 42,
     probe_ids: list[str] | None = None,
     probe_to_gene: Any | None = None,
+    gene_to_pathways: Any | None = None,
+    randomization_seeds: list[int] | None = None,
     n_jobs: int = -1,
     cache_dir: str | Path | None = None,
     checkpoint_dir: str | Path | None = None,
     resume: bool = False,
     show_progress: bool = True,
+    fold_dir: Path | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Compare M4 and M6a/M6b/M6c with fixed and tuned coefficients."""
     methods = [
-        ("M4_Coverage_greedy", "m4", None),
+        ("M4_original_raw", "m4", None),
+        ("M4_normalized", "m4_normalized", None),
         ("M6a_Logarithmic", "m6a", "m6a"),
         ("M6b_Degree_capped_linear", "m6b", "m6b"),
         ("M6c_Degree_logarithmic", "m6c", "m6c"),
@@ -1328,8 +1431,10 @@ def run_m6_evaluation(
             ("inner-CV tuned", lambda_values),
         ):
             checkpoint_name = f"{name}_{tuning}"
-            if name == "M4_Coverage_greedy" and tuning == "fixed":
+            if name == "M4_original_raw" and tuning == "fixed":
                 checkpoint_name = "M4_Coverage_greedy_k50_lambda0.5_sqrt"
+            elif name == "M4_normalized" and tuning == "fixed":
+                checkpoint_name = "M4_normalized_k50_lambda0.5_sqrt"
             if method_kind == "m4":
                 selector_factory = lambda: CoverageGreedySelector(
                     H=H,
@@ -1337,6 +1442,15 @@ def run_m6_evaluation(
                     lambda_c=0.5,
                     relevance_mode="gene",
                     weighting="sqrt",
+                )
+            elif method_kind == "m4_normalized":
+                selector_factory = lambda: CoverageGreedySelector(
+                    H=H,
+                    top_k=50,
+                    lambda_c=0.5,
+                    relevance_mode="gene",
+                    weighting="sqrt",
+                    coverage_normalization="max_initial",
                 )
             else:
                 selector_factory = lambda variant=variant: DiminishingCoverageSelector(
@@ -1367,6 +1481,11 @@ def run_m6_evaluation(
                     checkpoint_dir,
                     checkpoint_name,
                 ),
+                feature_ids=probe_ids,
+                gene_to_pathways=gene_to_pathways,
+                probe_to_gene=probe_to_gene,
+                experiment_metadata={"dataset_id": "Golub", "method": checkpoint_name},
+                export_path=fold_dir / (checkpoint_name + ".csv") if fold_dir else None,
                 resume=resume,
                 show_progress=show_progress,
             )
@@ -1374,12 +1493,13 @@ def run_m6_evaluation(
                 f"{name}__{tuning}",
                 result,
                 H,
-                is_m6=method_kind != "m4",
+                is_m6=method_kind not in {"m4", "m4_normalized"},
                 probe_ids=probe_ids,
                 probe_to_gene=probe_to_gene,
+                gene_to_pathways=gene_to_pathways,
             )
             row["Tuning"] = tuning
-            row["Selected lambda_c"] = (
+            row["Mean selected lambda_c"] = (
                 f"{np.mean([p['selector__lambda_c'] for p in result['best_params_by_fold']]):.4f}"
             )
             summary_rows.append(row)
@@ -1414,6 +1534,62 @@ def run_m6_evaluation(
                         probe_to_gene,
                     )
                 )
+
+    for variant in ("m6b", "m6c"):
+        for seed in randomization_seeds or []:
+            randomized_H = randomize_incidence(H, seed=seed)
+            result = run_repeated_nested_cv(
+                X,
+                y,
+                selector_factory=lambda randomized_H=randomized_H, variant=variant: (
+                    DiminishingCoverageSelector(
+                        H=randomized_H,
+                        top_k=50,
+                        lambda_c=0.5,
+                        variant=variant,
+                        weighting="sqrt",
+                        coverage_normalization="max_initial",
+                    )
+                ),
+                param_grid={
+                    "selector__top_k": [50],
+                    "selector__lambda_c": [0.5],
+                    "classifier__C": CLASSIFIER_C_VALUES,
+                },
+                n_splits=n_splits,
+                n_repeats=n_repeats,
+                inner_splits=inner_splits,
+                random_state=random_state,
+                H=H,
+                n_jobs=n_jobs,
+                cache_dir=cache_dir,
+                checkpoint_path=_checkpoint_path(
+                    checkpoint_dir,
+                    f"{variant}_random_seed{seed}",
+                ),
+                feature_ids=probe_ids,
+                gene_to_pathways=gene_to_pathways,
+                probe_to_gene=probe_to_gene,
+                experiment_metadata={
+                    "dataset_id": "Golub",
+                    "method": f"{variant}_random_seed{seed}",
+                },
+                export_path=fold_dir / f"{variant}_random_seed{seed}.csv" if fold_dir else None,
+                resume=resume,
+                show_progress=show_progress,
+            )
+            row = _complete_method_row(
+                f"{variant}_random_seed{seed}",
+                result,
+                H,
+                is_m6=True,
+                probe_ids=probe_ids,
+                probe_to_gene=probe_to_gene,
+                gene_to_pathways=gene_to_pathways,
+            )
+            row["Tuning"] = "fixed"
+            row["Mean selected lambda_c"] = "0.5000"
+            summary_rows.append(row)
     return pd.DataFrame(summary_rows), pd.DataFrame(pathway_rows)
 
 
@@ -1455,7 +1631,7 @@ def main() -> None:
     parser.add_argument("--n-jobs", type=int, default=-1)
     parser.add_argument("--cache-dir", type=Path, default=None)
     parser.add_argument("--checkpoint-dir", type=Path, default=None)
-    parser.add_argument("--results-dir", type=Path, default=Path(".phase2-results"))
+    parser.add_argument("--results-dir", type=Path, default=Path(".phase3-validation"))
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--no-progress", action="store_true")
     args = parser.parse_args()
@@ -1468,6 +1644,7 @@ def main() -> None:
 
     print(f"Loaded Golub reference: {X.shape[0]} samples × {X.shape[1]} probes")
     H, hashes = build_kegg_incidence(probe_ids)
+    gene_to_pathways, _ = build_gene_pathway_memberships()
     probe_to_gene = load_probe_annotation(
         ANNOTATION_PATH,
         probe_column="Probe Set ID",
@@ -1495,8 +1672,8 @@ def main() -> None:
         random_state=args.random_state,
         probe_ids=probe_ids,
         probe_to_gene=probe_to_gene,
-        lambda_values=args.lambda_values,
         randomization_seeds=args.randomization_seeds,
+        lambda_values=args.lambda_values,
         n_jobs=args.n_jobs,
         cache_dir=args.cache_dir,
         checkpoint_dir=args.checkpoint_dir,
@@ -1525,6 +1702,7 @@ def main() -> None:
         X,
         labels,
         H,
+        fold_dir=args.results_dir / "folds",
         lambda_values=args.m6_lambda_values,
         n_splits=args.n_splits,
         n_repeats=args.n_repeats,
@@ -1532,6 +1710,8 @@ def main() -> None:
         random_state=args.random_state,
         probe_ids=probe_ids,
         probe_to_gene=probe_to_gene,
+        gene_to_pathways=gene_to_pathways,
+        randomization_seeds=args.randomization_seeds,
         n_jobs=args.n_jobs,
         cache_dir=args.cache_dir,
         checkpoint_dir=args.checkpoint_dir,
@@ -1570,7 +1750,7 @@ def main() -> None:
         "p1_feature_weighting.csv": p1_summary,
         "m6_summary.csv": m6_summary,
         "m6_pathway_controls.csv": m6_pathway_summary,
-        "phase2_consolidated.csv": pd.concat(
+        "phase3_consolidated.csv": pd.concat(
             [
                 consolidated.assign(Phase="P0"),
                 p1_summary.assign(Phase="P1"),
@@ -1582,7 +1762,7 @@ def main() -> None:
     }
     for filename, table in result_tables.items():
         table.to_csv(args.results_dir / filename, index=False)
-    print(f"\nSaved Phase 2 results to {args.results_dir.resolve()}")
+    print(f"\nSaved Phase 3 results to {args.results_dir.resolve()}")
 
 
 if __name__ == "__main__":

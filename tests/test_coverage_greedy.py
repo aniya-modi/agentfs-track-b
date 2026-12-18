@@ -9,6 +9,8 @@ from scipy import sparse
 from agentfs.coverage_greedy import CoverageGreedySelector, coverage_greedy
 from agentfs.evaluation import (
     annotation_degree_metrics,
+    build_experiment_fingerprint,
+    gene_level_pathway_metrics,
     mean_absolute_pairwise_correlation,
     nogueira_stability_index,
     pathway_coverage_metrics,
@@ -16,10 +18,13 @@ from agentfs.evaluation import (
     pathway_jaccard_stability,
     pathway_nogueira_stability,
     pathway_selection_matrix,
+    pathway_universe_audit,
+    probe_annotation_audit,
     run_repeated_nested_cv,
     unique_mapped_gene_count,
 )
 from examples.ablation_feature_selectors import (
+    _coverage_induced_selection_rate_from_result,
     annotation_degree_matched_panels,
     lambda_zero_diagnostics,
     m5_randomized_diagnostics,
@@ -47,6 +52,65 @@ H = np.array(
 def test_relevance_only():
     result = coverage_greedy(RELEVANCE, H, k=3, lambda_c=0)
     assert result["selected_indices"].tolist() == [0, 1, 2]
+
+
+def test_coverage_can_change_winner_with_smaller_reward_component():
+    relevance = np.array([0.9, 0.8, 0.7])
+    H = sparse.csr_matrix(
+        [
+            [0, 0],
+            [0, 0],
+            [1, 0],
+        ],
+        dtype=float,
+    )
+    result = coverage_greedy(
+        relevance,
+        H,
+        k=1,
+        lambda_c=0.3,
+        weighting="uniform",
+    )
+    first = result["history"][0]
+    assert first["relevance_only_winner"] == 0
+    assert first["gene_index"] == 2
+    assert first["coverage_changed_winner"]
+    assert first["relevance"] == 0.7
+    assert first["relevance_rank"] == 3
+
+    rate = _coverage_induced_selection_rate_from_result({"selector_history": [result["history"]]})
+    assert rate == 1.0
+
+
+def test_m4_normalization_uses_fixed_max_initial_denominator():
+    relevance = np.array([0.9, 0.8, 0.7])
+    H = sparse.csr_matrix(
+        [
+            [1, 0],
+            [1, 1],
+            [0, 1],
+        ],
+        dtype=float,
+    )
+    raw = coverage_greedy(
+        relevance,
+        H,
+        k=2,
+        lambda_c=0.5,
+        weighting="uniform",
+        coverage_normalization="none",
+    )
+    normalized = coverage_greedy(
+        relevance,
+        H,
+        k=2,
+        lambda_c=0.5,
+        weighting="uniform",
+        coverage_normalization="max_initial",
+    )
+    assert normalized["normalization_scale"] == pytest.approx(1.0 / 2.0)
+    assert normalized["history"][0]["normalization_scale"] == pytest.approx(1.0 / 2.0)
+    assert raw["history"][0]["coverage_gain"] >= normalized["history"][0]["coverage_gain"]
 
 
 def test_pathway_coverage():
@@ -277,6 +341,48 @@ def test_cached_and_uncached_nested_cv_agree(tmp_path):
     )
 
 
+def test_fold_export_contains_local_predictions(tmp_path):
+    rng = np.random.default_rng(42)
+    X = rng.normal(size=(40, 8))
+    y = np.array([0] * 20 + [1] * 20)
+    X[20:, :3] += 3.0
+    H = sparse.random(8, 4, density=0.5, format="csr", random_state=42)
+    H.data[:] = 1.0
+    export_path = tmp_path / "fold-results.csv"
+
+    result = run_repeated_nested_cv(
+        X,
+        y,
+        selector_factory=lambda: CoverageGreedySelector(
+            H=H,
+            top_k=3,
+            lambda_c=0.5,
+            relevance_mode="propagated",
+            weighting="sqrt",
+        ),
+        param_grid={
+            "selector__top_k": [3],
+            "selector__lambda_c": [0.5],
+            "classifier__C": [1.0],
+        },
+        n_splits=3,
+        n_repeats=1,
+        inner_splits=2,
+        n_jobs=1,
+        feature_ids=[f"p{i}" for i in range(8)],
+        experiment_metadata={"dataset_id": "test", "method": "m5"},
+        export_path=export_path,
+        show_progress=False,
+    )
+    assert export_path.exists()
+    assert len(result["fold_records"]) == 3
+    assert all(record["selected_probe_ids"] for record in result["fold_records"])
+    assert all(
+        len(record["outer_test_indices"]) == len(record["true_labels"])
+        for record in result["fold_records"]
+    )
+
+
 def test_checkpoint_resume(tmp_path):
     rng = np.random.default_rng(42)
     X = rng.normal(size=(40, 8))
@@ -333,6 +439,134 @@ def test_checkpoint_resume(tmp_path):
             resumed["selected_indices"],
         )
     )
+
+
+def test_checkpoint_fingerprint_invalidation(tmp_path):
+    rng = np.random.default_rng(42)
+    X = rng.normal(size=(40, 8))
+    y = np.array([0] * 20 + [1] * 20)
+    X[20:, :3] += 3.0
+    H = sparse.random(8, 4, density=0.5, format="csr", random_state=42)
+    H.data[:] = 1.0
+    checkpoint = tmp_path / "experiment.pkl"
+
+    def factory():
+        return CoverageGreedySelector(
+            H=H,
+            top_k=3,
+            lambda_c=0.5,
+            relevance_mode="propagated",
+            weighting="sqrt",
+        )
+
+    grid = {
+        "selector__top_k": [3],
+        "selector__lambda_c": [0.5],
+        "classifier__C": [1.0],
+    }
+    first = run_repeated_nested_cv(
+        X,
+        y,
+        selector_factory=factory,
+        param_grid=grid,
+        n_splits=3,
+        n_repeats=1,
+        inner_splits=2,
+        n_jobs=1,
+        checkpoint_path=checkpoint,
+        experiment_metadata={
+            "dataset_id": "dataset-a",
+            "method": "coverage-greedy",
+            "code_version": "phase3-v1",
+        },
+        show_progress=False,
+    )
+    changed_X = X.copy()
+    changed_X[0, 0] += 0.01
+    second = run_repeated_nested_cv(
+        changed_X,
+        y,
+        selector_factory=factory,
+        param_grid=grid,
+        n_splits=3,
+        n_repeats=1,
+        inner_splits=2,
+        n_jobs=1,
+        checkpoint_path=checkpoint,
+        resume=True,
+        experiment_metadata={
+            "dataset_id": "dataset-a",
+            "method": "coverage-greedy",
+            "code_version": "phase3-v1",
+        },
+        show_progress=False,
+    )
+    assert checkpoint.exists()
+    assert second["checkpoint_path"] != str(checkpoint)
+    assert second["experiment_fingerprint"] != first["experiment_fingerprint"]
+
+
+def test_experiment_fingerprint_invalidates_compatible_changes():
+    X = np.arange(40 * 8, dtype=float).reshape(40, 8)
+    y = np.array([0] * 20 + [1] * 20)
+    H = sparse.random(8, 4, density=0.5, format="csr", random_state=42)
+    H.data[:] = 1.0
+    grid = {"selector__top_k": [3], "classifier__C": [1.0]}
+    base = build_experiment_fingerprint(
+        X,
+        y,
+        feature_ids=[f"f{i}" for i in range(8)],
+        H=H,
+        param_grid=grid,
+        n_splits=3,
+        n_repeats=1,
+        inner_splits=2,
+        random_state=42,
+        experiment_metadata={"method": "coverage-greedy"},
+    )
+    changed_grid = build_experiment_fingerprint(
+        X,
+        y,
+        feature_ids=[f"f{i}" for i in range(8)],
+        H=H,
+        param_grid={"selector__top_k": [4], "classifier__C": [1.0]},
+        n_splits=3,
+        n_repeats=1,
+        inner_splits=2,
+        random_state=42,
+        experiment_metadata={"method": "coverage-greedy"},
+    )
+    H_changed = sparse.csr_matrix(np.eye(8, 4))
+    changed_H = build_experiment_fingerprint(
+        X,
+        y,
+        feature_ids=[f"f{i}" for i in range(8)],
+        H=H_changed,
+        param_grid=grid,
+        n_splits=3,
+        n_repeats=1,
+        inner_splits=2,
+        random_state=42,
+        experiment_metadata={"method": "coverage-greedy"},
+    )
+    changed_version = build_experiment_fingerprint(
+        X,
+        y,
+        feature_ids=[f"f{i}" for i in range(8)],
+        H=H,
+        param_grid=grid,
+        n_splits=3,
+        n_repeats=1,
+        inner_splits=2,
+        random_state=42,
+        experiment_metadata={
+            "method": "coverage-greedy",
+            "code_version": "phase3-v2",
+        },
+    )
+    assert base != changed_grid
+    assert base != changed_H
+    assert base != changed_version
 
 
 def test_randomized_incidence_preserves_degrees():
@@ -589,6 +823,71 @@ def test_unique_mapped_gene_count():
     assert unique_mapped_gene_count(probe_ids, [0, 1, 2], mapping) == 3
 
 
+def test_probe_and_gene_level_annotation_audit():
+    probe_ids = ["p1", "p2", "p3", "p4"]
+    mapping = {
+        "p1": ["GENE_A", "GENE_B"],
+        "p2": ["GENE_A"],
+        "p3": ["GENE_C"],
+        "p4": [],
+    }
+    gene_to_pathways = {
+        "GENE_A": {"P1", "P2"},
+        "GENE_B": {"P2"},
+        "GENE_C": {"P3"},
+    }
+    audit = probe_annotation_audit(
+        probe_ids,
+        [0, 1, 2, 3],
+        mapping,
+        gene_to_pathways,
+    )
+    assert audit["selected_probe_count"] == 4
+    assert audit["selected_annotated_probe_count"] == 3
+    assert audit["selected_unannotated_probe_count"] == 1
+    assert audit["unique_mapped_gene_symbols"] == 3
+    assert audit["multiple_gene_probe_count"] == 1
+    assert audit["duplicate_probe_gene_count"] == 1
+    assert audit["unique_mapped_annotated_genes"] == 3
+
+    metrics = gene_level_pathway_metrics(
+        probe_ids,
+        [0, 1, 2, 3],
+        mapping,
+        gene_to_pathways,
+    )
+    assert metrics["available"]
+    assert metrics["unique_genes"] == 3
+    assert metrics["c1"] == 1.0
+    assert metrics["c2"] == pytest.approx(1.0 / 3.0)
+    assert metrics["c3"] == 0.0
+
+    excluding_ambiguous = gene_level_pathway_metrics(
+        probe_ids,
+        [0, 1, 2, 3],
+        mapping,
+        gene_to_pathways,
+        include_ambiguous=False,
+    )
+    assert excluding_ambiguous["unique_genes"] == 2
+
+
+def test_pathway_universe_audit():
+    H = sparse.csr_matrix(
+        [
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 0],
+        ],
+        dtype=float,
+    )
+    assert pathway_universe_audit(H) == {
+        "total_pathway_columns": 3,
+        "non_empty_available_pathways": 2,
+        "empty_pathways": 1,
+    }
+
+
 def test_ablation_study_smoke():
     rng = np.random.default_rng(42)
     X = rng.normal(size=(40, 60))
@@ -708,7 +1007,7 @@ def test_m6_evaluation_smoke():
         n_repeats=1,
         inner_splits=2,
     )
-    assert len(summary) == 8
-    assert len(pathway) == 24
+    assert len(summary) == 10
+    assert len(pathway) == 30
     assert set(summary["Tuning"]) == {"fixed", "inner-CV tuned"}
     assert {"C1", "C2", "C3", "Feature Jaccard", "Runtime (s)"} <= set(summary.columns)
