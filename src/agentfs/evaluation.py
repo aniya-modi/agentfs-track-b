@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import pickle
 from collections.abc import Callable
 from itertools import combinations
@@ -11,6 +13,7 @@ from typing import Any
 
 import numpy as np
 from joblib import Memory, Parallel, delayed
+from scipy import sparse
 from sklearn.base import clone
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -19,6 +22,8 @@ from sklearn.model_selection import GridSearchCV, RepeatedStratifiedKFold, Strat
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
+
+EXPERIMENT_SCHEMA_VERSION = "phase3-v1"
 
 
 def kuncheva_stability_index(selected_sets: list[np.ndarray], n_total_features: int) -> float:
@@ -329,14 +334,207 @@ def unique_mapped_gene_count(
     return len(symbols)
 
 
+def probe_annotation_audit(
+    probe_ids: list[str],
+    indices: list[int] | np.ndarray,
+    probe_to_gene: Any,
+    gene_to_pathways: Any | None = None,
+    *,
+    include_ambiguous: bool = True,
+) -> dict[str, Any]:
+    """Audit probe and distinct-gene annotation coverage for one selected panel."""
+    selected = np.asarray(indices, dtype=int)
+    if np.any(selected < 0) or np.any(selected >= len(probe_ids)):
+        raise ValueError("Selected feature indices are outside the probe universe.")
+
+    mapped_symbols: set[str] = set()
+    annotated_probe_count = 0
+    unannotated_probe_count = 0
+    ambiguous_probe_count = 0
+    mapped_probe_gene_pair_count = 0
+    for index in selected:
+        symbols = {
+            str(symbol).strip().upper()
+            for symbol in probe_to_gene.get(probe_ids[int(index)], [])
+            if str(symbol).strip()
+        }
+        if not symbols:
+            unannotated_probe_count += 1
+            continue
+        annotated_probe_count += 1
+        if len(symbols) > 1:
+            ambiguous_probe_count += 1
+        if include_ambiguous or len(symbols) == 1:
+            mapped_symbols.update(symbols)
+        mapped_probe_gene_pair_count += len(symbols)
+
+    annotated_genes = (
+        mapped_symbols & set(gene_to_pathways) if gene_to_pathways is not None else set()
+    )
+    return {
+        "selected_probe_count": int(selected.size),
+        "selected_annotated_probe_count": annotated_probe_count,
+        "selected_unannotated_probe_count": unannotated_probe_count,
+        "unique_mapped_gene_symbols": len(mapped_symbols),
+        "multiple_gene_probe_count": ambiguous_probe_count,
+        "unmapped_probe_count": unannotated_probe_count,
+        "duplicate_probe_gene_count": (mapped_probe_gene_pair_count - len(mapped_symbols)),
+        "unique_mapped_annotated_genes": len(annotated_genes),
+        "gene_level_available": gene_to_pathways is not None,
+    }
+
+
+def gene_level_pathway_metrics(
+    probe_ids: list[str],
+    indices: list[int] | np.ndarray,
+    probe_to_gene: Any,
+    gene_to_pathways: Any | None,
+    *,
+    include_ambiguous: bool = True,
+) -> dict[str, Any]:
+    """Return distinct-gene C1/C2/C3 using exact gene-to-pathway records."""
+    if gene_to_pathways is None:
+        return {
+            "available": False,
+            "reason": "Exact gene-to-pathway mapping resource is unavailable.",
+            "c1": None,
+            "c2": None,
+            "c3": None,
+        }
+    selected = np.asarray(indices, dtype=int)
+    if np.any(selected < 0) or np.any(selected >= len(probe_ids)):
+        raise ValueError("Selected feature indices are outside the probe universe.")
+
+    genes: set[str] = set()
+    for index in selected:
+        symbols = {
+            str(symbol).strip().upper()
+            for symbol in probe_to_gene.get(probe_ids[int(index)], [])
+            if str(symbol).strip()
+        }
+        if not include_ambiguous and len(symbols) != 1:
+            continue
+        genes.update(symbols)
+
+    available_pathways = {
+        pathway
+        for probe in probe_ids
+        for symbol in probe_to_gene.get(probe, [])
+        for pathway in gene_to_pathways.get(str(symbol).strip().upper(), set())
+    }
+    available_count = len(available_pathways)
+    if available_count == 0:
+        return {
+            "available": True,
+            "c1": 0.0,
+            "c2": 0.0,
+            "c3": 0.0,
+            "unique_genes": len(genes),
+            "available_pathways": 0,
+        }
+
+    counts = {pathway: 0 for pathway in available_pathways}
+    for gene in genes:
+        for pathway in gene_to_pathways.get(gene, set()):
+            counts[pathway] += 1
+    values = np.asarray(list(counts.values()), dtype=int)
+    return {
+        "available": True,
+        "c1": float(np.count_nonzero(values >= 1) / available_count),
+        "c2": float(np.count_nonzero(values >= 2) / available_count),
+        "c3": float(np.count_nonzero(values >= 3) / available_count),
+        "unique_genes": len(genes),
+        "available_pathways": available_count,
+    }
+
+
+def pathway_universe_audit(H: Any) -> dict[str, int]:
+    """Report total, non-empty available, and empty pathway columns."""
+    from scipy import sparse
+
+    H_csr = sparse.csr_matrix(H, dtype=float, copy=True)
+    H_csr.sum_duplicates()
+    H_csr.eliminate_zeros()
+    H_csr.data[:] = 1.0
+    sizes = np.asarray(H_csr.sum(axis=0)).ravel()
+    return {
+        "total_pathway_columns": int(H_csr.shape[1]),
+        "non_empty_available_pathways": int(np.count_nonzero(sizes > 0)),
+        "empty_pathways": int(np.count_nonzero(sizes == 0)),
+    }
+
+
+def top_pathway_concentration(
+    H: Any,
+    indices: list[int] | np.ndarray,
+) -> tuple[float, float]:
+    """Return top-one and top-five selected-gene pathway concentration."""
+    from scipy import sparse
+
+    H_csr = sparse.csr_matrix(H, dtype=float, copy=True)
+    H_csr.sum_duplicates()
+    H_csr.eliminate_zeros()
+    H_csr.data[:] = 1.0
+    selected = np.asarray(indices, dtype=int)
+    if np.any(selected < 0) or np.any(selected >= H_csr.shape[0]):
+        raise ValueError("Selected feature indices are outside the incidence matrix.")
+    degrees = np.asarray(H_csr[selected].sum(axis=1)).ravel()
+    order = np.argsort(-degrees, kind="stable")
+    total = max(
+        int(np.count_nonzero(np.asarray(H_csr[selected].sum(axis=0)).ravel())),
+        1,
+    )
+    top1 = np.asarray(H_csr[selected[order[:1]]].sum(axis=0)).ravel() > 0
+    top5 = np.asarray(H_csr[selected[order[:5]]].sum(axis=0)).ravel() > 0
+    return float(top1.sum() / total), float(top5.sum() / total)
+
+
+def paired_fold_differences(
+    baseline: dict[str, Any],
+    comparison: dict[str, Any],
+    *,
+    metric: str = "fold_balanced_accuracy",
+) -> dict[str, Any]:
+    """Return paired outer-fold differences for two matched runs."""
+    baseline_values = np.asarray(baseline[metric], dtype=float)
+    comparison_values = np.asarray(comparison[metric], dtype=float)
+    if baseline_values.shape != comparison_values.shape:
+        raise ValueError("Matched runs must have the same fold shapes.")
+    differences = comparison_values - baseline_values
+    return {
+        "mean_difference": float(differences.mean()),
+        "std_difference": float(differences.std()),
+        "fold_differences": differences.tolist(),
+    }
+
+
+def lambda_frequency_table(
+    results: dict[str, Any],
+) -> dict[float, int]:
+    """Count selected lambda values across outer folds."""
+    counts: dict[float, int] = {}
+    for params in results["best_params_by_fold"]:
+        value = float(params.get("selector__lambda_c", 0.0))
+        counts[value] = counts.get(value, 0) + 1
+    return counts
+
+
 def _save_checkpoint(
     checkpoint_path: Path,
     completed: dict[int, dict[str, Any]],
+    fingerprint: str,
 ) -> None:
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
     temporary = checkpoint_path.with_suffix(checkpoint_path.suffix + ".tmp")
     with temporary.open("wb") as handle:
-        pickle.dump({"fold_results": completed}, handle)
+        pickle.dump(
+            {
+                "schema_version": EXPERIMENT_SCHEMA_VERSION,
+                "fingerprint": fingerprint,
+                "fold_results": completed,
+            },
+            handle,
+        )
     temporary.replace(checkpoint_path)
 
 
@@ -346,6 +544,7 @@ def _run_outer_fold(
     y_train: np.ndarray,
     X_test: np.ndarray,
     y_test: np.ndarray,
+    test_indices: np.ndarray,
     selector_factory: Callable[[], Any],
     param_grid: dict[str, list[Any]],
     inner_splits: int,
@@ -393,6 +592,9 @@ def _run_outer_fold(
         best_pipeline = search.best_estimator_
         predictions = best_pipeline.predict(X_test)
         selected = best_pipeline.named_steps["selector"].get_support(indices=True)
+        selector = best_pipeline.named_steps["selector"]
+        selected_order = getattr(selector, "selection_order_", selected)
+        relevance_scores = getattr(selector, "scores_", np.zeros(X_train.shape[1]))
         imputed_train = best_pipeline.named_steps["imputer"].transform(X_train)
         return {
             "fold_index": fold_index,
@@ -400,16 +602,135 @@ def _run_outer_fold(
             "balanced_accuracy": float(balanced_accuracy_score(y_test, predictions)),
             "macro_f1": float(f1_score(y_test, predictions, average="macro")),
             "selected_indices": selected,
-            "selector_history": list(
-                getattr(best_pipeline.named_steps["selector"], "history_", [])
-            ),
+            "selected_feature_ordering": np.asarray(selected_order, dtype=int),
+            "feature_relevance_scores": np.asarray(relevance_scores, dtype=float),
+            "selector_history": list(getattr(selector, "history_", [])),
             "best_params": dict(search.best_params_),
+            "inner_cv_balanced_accuracy": float(search.best_score_),
+            "outer_test_indices": np.asarray(test_indices, dtype=int),
+            "true_labels": np.asarray(y_test),
+            "predicted_labels": np.asarray(predictions),
             "mean_absolute_correlation": mean_absolute_pairwise_correlation(
                 imputed_train,
                 selected,
             ),
             "runtime_seconds": perf_counter() - fold_start,
         }
+
+
+def build_experiment_fingerprint(
+    X: np.ndarray,
+    y: np.ndarray,
+    *,
+    feature_ids: list[str] | None,
+    H: Any | None,
+    param_grid: dict[str, list[Any]],
+    n_splits: int,
+    n_repeats: int,
+    inner_splits: int,
+    random_state: int,
+    experiment_metadata: dict[str, Any] | None = None,
+) -> str:
+    """Return a deterministic fingerprint for a nested-CV experiment."""
+    X_array = np.asarray(X)
+    y_array = np.asarray(y)
+    metadata = dict(experiment_metadata or {})
+    feature_ids = feature_ids or [str(index) for index in range(X_array.shape[1])]
+    H_array = sparse.csr_matrix(H, dtype=float) if H is not None else None
+    if H_array is not None:
+        H_array.sum_duplicates()
+        H_array.eliminate_zeros()
+        H_array.data[:] = 1.0
+
+    outer_cv = RepeatedStratifiedKFold(
+        n_splits=n_splits,
+        n_repeats=n_repeats,
+        random_state=random_state,
+    )
+    outer_assignments = [
+        [train_idx.tolist(), test_idx.tolist()]
+        for train_idx, test_idx in outer_cv.split(X_array, y_array)
+    ]
+    inner_assignments: list[list[list[list[int]]]] = []
+    for train_idx, _ in outer_cv.split(X_array, y_array):
+        inner_cv = StratifiedKFold(
+            n_splits=inner_splits,
+            shuffle=True,
+            random_state=random_state,
+        )
+        inner_assignments.append(
+            [
+                [inner_train.tolist(), inner_val.tolist()]
+                for inner_train, inner_val in inner_cv.split(
+                    X_array[train_idx],
+                    y_array[train_idx],
+                )
+            ]
+        )
+
+    payload = {
+        "schema_version": EXPERIMENT_SCHEMA_VERSION,
+        "dataset_id": metadata.get("dataset_id", "inline"),
+        "dataset_content_sha256": hashlib.sha256(X_array.tobytes()).hexdigest(),
+        "label_content_sha256": hashlib.sha256(y_array.tobytes()).hexdigest(),
+        "label_order": [str(item) for item in y_array.tolist()],
+        "feature_ids": [str(item) for item in feature_ids],
+        "feature_order": [str(item) for item in feature_ids],
+        "incidence_shape": list(H_array.shape) if H_array is not None else None,
+        "incidence_sha256": (
+            hashlib.sha256(
+                H_array.data.tobytes() + H_array.indices.tobytes() + H_array.indptr.tobytes()
+            ).hexdigest()
+            if H_array is not None
+            else None
+        ),
+        "annotation_snapshot": metadata.get("annotation_snapshot", "unspecified"),
+        "method": metadata.get("method", "unspecified"),
+        "selector_params": metadata.get("selector_params", {}),
+        "param_grid": param_grid,
+        "outer_splits": n_splits,
+        "outer_repeats": n_repeats,
+        "inner_splits": inner_splits,
+        "random_seed": random_state,
+        "outer_assignments": outer_assignments,
+        "inner_assignments": inner_assignments,
+        "classifier_config": metadata.get(
+            "classifier_config",
+            {
+                "class_weight": "balanced",
+                "max_iter": 1000,
+                "random_state": random_state,
+            },
+        ),
+        "preprocessing_config": metadata.get(
+            "preprocessing_config",
+            {"imputer": "median", "scaler": "standard"},
+        ),
+        "code_version": metadata.get("code_version", EXPERIMENT_SCHEMA_VERSION),
+    }
+    serialized = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    ).encode("utf-8")
+    return hashlib.sha256(serialized).hexdigest()
+
+
+def _checkpoint_path_for_fingerprint(
+    checkpoint_path: Path,
+    fingerprint: str,
+) -> Path:
+    candidate = checkpoint_path.with_name(
+        f"{checkpoint_path.stem}.{fingerprint[:12]}{checkpoint_path.suffix}"
+    )
+    counter = 1
+    while candidate.exists():
+        candidate = checkpoint_path.with_name(
+            f"{checkpoint_path.stem}.{fingerprint[:12]}.{counter}{checkpoint_path.suffix}"
+        )
+        counter += 1
+    return candidate
 
 
 def run_repeated_nested_cv(
@@ -428,6 +749,11 @@ def run_repeated_nested_cv(
     checkpoint_path: str | Path | None = None,
     resume: bool = False,
     show_progress: bool = True,
+    experiment_metadata: dict[str, Any] | None = None,
+    feature_ids: list[str] | None = None,
+    export_path: str | Path | None = None,
+    probe_to_gene: Any | None = None,
+    gene_to_pathways: Any | None = None,
 ) -> dict[str, Any]:
     """Evaluate a selector and logistic model with all fitting inside CV folds."""
     X_arr = np.asarray(X)
@@ -453,7 +779,28 @@ def run_repeated_nested_cv(
         n_splits=n_splits, n_repeats=n_repeats, random_state=random_state
     )
     folds = list(outer_cv.split(X_arr, y_arr))
+    fingerprint = build_experiment_fingerprint(
+        X_arr,
+        y_arr,
+        feature_ids=feature_ids,
+        H=H,
+        param_grid=param_grid,
+        n_splits=n_splits,
+        n_repeats=n_repeats,
+        inner_splits=inner_splits,
+        random_state=random_state,
+        experiment_metadata=experiment_metadata,
+    )
     checkpoint = Path(checkpoint_path) if checkpoint_path is not None else None
+    if checkpoint is not None and checkpoint.exists():
+        with checkpoint.open("rb") as handle:
+            existing = pickle.load(handle)
+        existing_fingerprint = existing.get("fingerprint")
+        if existing_fingerprint != fingerprint:
+            checkpoint = _checkpoint_path_for_fingerprint(checkpoint, fingerprint)
+            resume = False
+        elif not resume:
+            checkpoint = _checkpoint_path_for_fingerprint(checkpoint, fingerprint)
     completed: dict[int, dict[str, Any]] = {}
     if resume and checkpoint is not None and checkpoint.exists():
         with checkpoint.open("rb") as handle:
@@ -474,6 +821,7 @@ def run_repeated_nested_cv(
             y_arr[train_idx],
             X_arr[test_idx],
             y_arr[test_idx],
+            test_idx,
             selector_factory,
             param_grid,
             inner_splits,
@@ -487,7 +835,7 @@ def run_repeated_nested_cv(
         index = int(fold_result["fold_index"])
         completed[index] = fold_result
         if checkpoint is not None:
-            _save_checkpoint(checkpoint, completed)
+            _save_checkpoint(checkpoint, completed, fingerprint)
         if show_progress:
             completed_count = len(completed)
             elapsed = perf_counter() - start
@@ -511,6 +859,9 @@ def run_repeated_nested_cv(
     fold_mean_absolute_correlation = [
         float(item["mean_absolute_correlation"]) for item in fold_outputs
     ]
+    fold_inner_cv_balanced_accuracy = [
+        float(item["inner_cv_balanced_accuracy"]) for item in fold_outputs
+    ]
     fold_unique_pathways: list[float] = []
     fold_pathway_coverage: list[float] = []
     fold_weighted_pathway_coverage: list[float] = []
@@ -524,6 +875,109 @@ def run_repeated_nested_cv(
             fold_pathway_coverage.append(pathway_coverage)
             fold_weighted_pathway_coverage.append(weighted_coverage)
             fold_unannotated_gene_proportion.append(unannotated)
+
+    fold_records: list[dict[str, Any]] = []
+    for fold_index, item in enumerate(fold_outputs):
+        selected = np.asarray(item["selected_indices"], dtype=int)
+        selected_ids = (
+            [feature_ids[int(index)] for index in selected]
+            if feature_ids is not None
+            else [str(int(index)) for index in selected]
+        )
+        selected_order = np.asarray(item["selected_feature_ordering"], dtype=int)
+        selected_order_ids = (
+            [feature_ids[int(index)] for index in selected_order]
+            if feature_ids is not None
+            else [str(int(index)) for index in selected_order]
+        )
+        fold_record = {
+            "dataset": (experiment_metadata or {}).get("dataset_id", "inline"),
+            "method": (experiment_metadata or {}).get("method", "unspecified"),
+            "repeat_id": fold_index // n_splits,
+            "fold_id": fold_index % n_splits,
+            "random_seed": random_state,
+            "selected_lambda": item["best_params"].get("selector__lambda_c"),
+            "selected_classifier_c": item["best_params"].get("classifier__C"),
+            "selected_feature_indices": selected.tolist(),
+            "selected_probe_ids": selected_ids,
+            "selected_feature_ordering": selected_order.tolist(),
+            "selected_feature_ordering_ids": selected_order_ids,
+            "feature_relevance_scores": np.asarray(
+                item["feature_relevance_scores"], dtype=float
+            ).tolist(),
+            "inner_cv_balanced_accuracy": item["inner_cv_balanced_accuracy"],
+            "outer_balanced_accuracy": item["balanced_accuracy"],
+            "outer_macro_f1": item["macro_f1"],
+            "outer_accuracy": item["accuracy"],
+            "mean_absolute_correlation": item["mean_absolute_correlation"],
+            "runtime_seconds": item["runtime_seconds"],
+            "outer_test_indices": np.asarray(item["outer_test_indices"], dtype=int).tolist(),
+            "true_labels": np.asarray(item["true_labels"]).tolist(),
+            "predicted_labels": np.asarray(item["predicted_labels"]).tolist(),
+        }
+        if H is not None:
+            c1, c2, c3 = pathway_hit_coverage(H, selected)
+            top1, top5 = top_pathway_concentration(H, selected)
+            lambda_c = float(item["best_params"].get("selector__lambda_c", 0.0))
+            coverage_dominant = 0
+            coverage_induced = 0
+            for history_item in item["selector_history"]:
+                relevance = float(history_item["relevance"])
+                coverage_reward = lambda_c * float(
+                    history_item.get(
+                        "coverage_gain",
+                        history_item.get("normalized_coverage_gain", 0.0),
+                    )
+                )
+                coverage_dominant += int(coverage_reward > relevance)
+                coverage_induced += int(bool(history_item.get("coverage_changed_winner", False)))
+            total_steps = len(item["selector_history"])
+            fold_record.update(
+                {
+                    "c1": c1,
+                    "c2": c2,
+                    "c3": c3,
+                    "top_one_concentration": top1,
+                    "top_five_concentration": top5,
+                    "coverage_dominant_step_rate": (
+                        coverage_dominant / total_steps if total_steps else 0.0
+                    ),
+                    "coverage_induced_selection_rate": (
+                        coverage_induced / total_steps if total_steps else 0.0
+                    ),
+                }
+            )
+        if feature_ids is not None and probe_to_gene is not None:
+            audit = probe_annotation_audit(
+                feature_ids,
+                selected,
+                probe_to_gene,
+                gene_to_pathways,
+            )
+            fold_record.update(audit)
+            gene_metrics = gene_level_pathway_metrics(
+                feature_ids,
+                selected,
+                probe_to_gene,
+                gene_to_pathways,
+            )
+            fold_record.update(
+                {
+                    "gene_level_available": gene_metrics["available"],
+                    "gene_c1": gene_metrics.get("c1"),
+                    "gene_c2": gene_metrics.get("c2"),
+                    "gene_c3": gene_metrics.get("c3"),
+                    "unique_mapped_gene_count": gene_metrics.get("unique_genes"),
+                }
+            )
+        fold_records.append(fold_record)
+
+    if export_path is not None:
+        export = Path(export_path)
+        export.parent.mkdir(parents=True, exist_ok=True)
+        import pandas as pd
+
+        pd.DataFrame(fold_records).to_csv(export, index=False)
 
     def _mean_or_none(values: list[float]) -> float | None:
         return float(np.mean(values)) if values else None
@@ -559,7 +1013,11 @@ def run_repeated_nested_cv(
         "fold_unannotated_gene_proportion": np.asarray(
             fold_unannotated_gene_proportion, dtype=float
         ),
+        "fold_inner_cv_balanced_accuracy": np.asarray(fold_inner_cv_balanced_accuracy, dtype=float),
+        "fold_records": fold_records,
         "selected_indices": selected_indices,
         "selector_history": selector_history,
         "best_params_by_fold": best_params_by_fold,
+        "experiment_fingerprint": fingerprint,
+        "checkpoint_path": str(checkpoint) if checkpoint is not None else None,
     }
