@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import pickle
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from itertools import combinations
 from pathlib import Path
 from time import perf_counter
@@ -742,6 +742,7 @@ def run_repeated_nested_cv(
     n_repeats: int = 3,
     inner_splits: int = 3,
     random_state: int = 42,
+    cv_splits: Sequence[tuple[Sequence[int], Sequence[int]]] | None = None,
     H: Any | None = None,
     n_jobs: int = -1,
     cache_dir: str | Path | None = None,
@@ -778,7 +779,41 @@ def run_repeated_nested_cv(
     outer_cv = RepeatedStratifiedKFold(
         n_splits=n_splits, n_repeats=n_repeats, random_state=random_state
     )
-    folds = list(outer_cv.split(X_arr, y_arr))
+    if cv_splits is None:
+        folds = list(outer_cv.split(X_arr, y_arr))
+    else:
+        folds = []
+        for fold_number, (train_indices, test_indices) in enumerate(cv_splits, start=1):
+            train_indices = np.asarray(train_indices, dtype=int)
+            test_indices = np.asarray(test_indices, dtype=int)
+            if (
+                train_indices.ndim != 1
+                or test_indices.ndim != 1
+                or train_indices.size == 0
+                or test_indices.size == 0
+            ):
+                raise ValueError(f"CV split {fold_number} must contain nonempty 1D index arrays.")
+            if (
+                np.any(train_indices < 0)
+                or np.any(test_indices < 0)
+                or np.any(train_indices >= len(y_arr))
+                or np.any(test_indices >= len(y_arr))
+            ):
+                raise ValueError(f"CV split {fold_number} contains out-of-range row indices.")
+            if np.intersect1d(train_indices, test_indices).size:
+                raise ValueError(f"CV split {fold_number} has train/test row overlap.")
+            folds.append((train_indices, test_indices))
+        if not folds:
+            raise ValueError("cv_splits must contain at least one split.")
+    effective_metadata = dict(experiment_metadata or {})
+    if cv_splits is not None:
+        split_payload = json.dumps(
+            [(train.tolist(), test.tolist()) for train, test in folds],
+            separators=(",", ":"),
+        )
+        effective_metadata["cv_splits_sha256"] = hashlib.sha256(
+            split_payload.encode("utf-8")
+        ).hexdigest()
     fingerprint = build_experiment_fingerprint(
         X_arr,
         y_arr,
@@ -789,7 +824,7 @@ def run_repeated_nested_cv(
         n_repeats=n_repeats,
         inner_splits=inner_splits,
         random_state=random_state,
-        experiment_metadata=experiment_metadata,
+        experiment_metadata=effective_metadata or None,
     )
     checkpoint = Path(checkpoint_path) if checkpoint_path is not None else None
     if checkpoint is not None and checkpoint.exists():
