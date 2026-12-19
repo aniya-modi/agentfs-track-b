@@ -1,4 +1,4 @@
-"""Compare HyperFS (pathway centrality), mRMR, and LASSO on matched 15-fold CV.
+"""Compare hypergraph relevance propagation, mRMR, and LASSO on matched CV.
 
 The Golub benchmark is used because it has GPL80 probe-to-gene annotations for
 building the KEGG pathway incidence matrix. All selectors return a fixed 50
@@ -32,7 +32,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from agentfs.baseline_selectors import LassoSelector, MRMRSelector
 from agentfs.evaluation import kuncheva_stability_index
-from agentfs.hypergraph_centrality import HypergraphCentralitySelector
+from agentfs.hypergraph_centrality import HypergraphPropagationSelector
 
 def build_kegg_incidence(probe_ids: list[str]):
     """Build H from the checked-in GPL80 annotation and KEGG REST mappings."""
@@ -110,10 +110,10 @@ def main() -> None:
     H = build_kegg_incidence(feature_ids)
     print(f"H: {H.shape}, {H.nnz} memberships", flush=True)
     if H.nnz == 0:
-        raise RuntimeError("No probe-to-pathway memberships; HyperFS cannot be evaluated.")
+        raise RuntimeError("No probe-to-pathway memberships; hypergraph propagation cannot be evaluated.")
 
     factories = {
-        "HyperFS (hypergraph centrality)": lambda: HypergraphCentralitySelector(
+        "Hypergraph propagation": lambda: HypergraphPropagationSelector(
             H=H, top_k=50
         ),
         "mRMR": lambda: MRMRSelector(top_k=50),
@@ -129,7 +129,7 @@ def main() -> None:
             "selected_features": 50,
             "feature_reduction_ratio": "1 - selected_features / input_features",
             "classifier": "StandardScaler + balanced LogisticRegression (C=1)",
-            "hyperfs": "HypergraphCentralitySelector using GPL80-mapped KEGG pathways",
+            "hypergraph_propagation": "Iterative relevance propagation over a normalized hypergraph operator using GPL80-mapped KEGG pathways",
             "timing": "Per outer split, includes fitting preprocessing, selector and classifier, and held-out prediction",
         },
         "hypergraph": {"rows": int(H.shape[0]), "pathways": int(H.shape[1]), "memberships": int(H.nnz)},

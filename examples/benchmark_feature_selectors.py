@@ -32,7 +32,7 @@ def _make_experiments(H: sparse.csr_matrix) -> list[tuple[str, object, dict[str,
             {"selector__k": [50, 100], "classifier__C": [0.1, 1.0, 10.0]},
         ),
         (
-            "mRMR",
+            "MI-prefiltered mRMR-MID",
             lambda: MRMRSelector(top_k=50, candidate_pool=500),
             {"selector__top_k": [50, 100], "classifier__C": [0.1, 1.0, 10.0]},
         ),

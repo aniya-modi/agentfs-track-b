@@ -32,7 +32,7 @@ def _param_grid(config: FeatureSelectionConfig, n_features: int) -> dict[str, li
     elif config.method == "lasso":
         common["selector__C"] = [0.5, 1.0]
     elif config.method == "hypergraph_centrality":
-        common["selector__spectral_weight"] = [0.2, 0.4, 0.6]
+        common["selector__propagation_weight"] = [0.2, 0.4, 0.6]
     return common
 
 

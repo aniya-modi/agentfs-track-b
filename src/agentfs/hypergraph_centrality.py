@@ -1,4 +1,4 @@
-"""Spectral hypergraph node centrality feature selector for microarray data."""
+"""Fold-local relevance propagation over a pathway hypergraph."""
 
 from __future__ import annotations
 
@@ -7,35 +7,36 @@ from typing import Any
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.linalg import eigsh
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.feature_selection import f_classif
 
 
-class HypergraphCentralitySelector(BaseEstimator, TransformerMixin):
-    """Rank probes via fold-local class relevance + spectral hypergraph centrality.
+class HypergraphPropagationSelector(BaseEstimator, TransformerMixin):
+    """Rank features using fold-local relevance propagated over a hypergraph.
 
-    Computes the normalized hypergraph random-walk operator:
+    Computes the normalized hypergraph propagation operator:
         S = D_v^{-1/2} H D_e^{-1} H^T D_v^{-1/2}
-    and extracts the dominant spectral centrality vector combined with fold-local
-    ANOVA F-scores (so every fit remains strictly inside training folds).
+    and repeatedly diffuses fold-local ANOVA relevance over it. This is an
+    iterative propagation heuristic; it does not compute an eigenvector or
+    claim a spectral-centrality guarantee. The propagation result is blended
+    with the original relevance scores.
     """
 
     def __init__(
         self,
         H: Any,
         top_k: int = 50,
-        spectral_weight: float = 0.4,
+        propagation_weight: float = 0.4,
         damping: float = 0.85,
         n_iter: int = 30,
     ):
         self.H = H
         self.top_k = top_k
-        self.spectral_weight = spectral_weight
+        self.propagation_weight = propagation_weight
         self.damping = damping
         self.n_iter = n_iter
 
-    def fit(self, X: Any, y: Any) -> HypergraphCentralitySelector:
+    def fit(self, X: Any, y: Any) -> HypergraphPropagationSelector:
         X = np.asarray(X, dtype=float)
         y = np.asarray(y)
         n_features = X.shape[1]
@@ -71,7 +72,7 @@ class HypergraphCentralitySelector(BaseEstimator, TransformerMixin):
         P_left = D_v_inv_sqrt @ H_csr @ D_e_inv
         P_right = H_csr.T @ D_v_inv_sqrt
 
-        # 3. Personalized spectral centrality seeded by fold-local statistical signal
+        # 3. Damped relevance propagation seeded by fold-local statistical signal
         #    r^{(t+1)} = alpha * (P_left @ (P_right @ r^{(t)})) + (1 - alpha) * stat_score
         alpha = float(self.damping)
         centrality = stat_score.copy()
@@ -82,7 +83,7 @@ class HypergraphCentralitySelector(BaseEstimator, TransformerMixin):
         max_c = float(np.max(centrality))
         norm_centrality = centrality / max_c if max_c > 0 else np.zeros(n_features, dtype=float)
 
-        w = float(self.spectral_weight)
+        w = float(self.propagation_weight)
         combined = (1.0 - w) * stat_score + w * norm_centrality
 
         k = min(int(self.top_k), n_features)
@@ -100,3 +101,24 @@ class HypergraphCentralitySelector(BaseEstimator, TransformerMixin):
         mask = np.zeros(self.n_features_in_, dtype=bool)
         mask[self.support_] = True
         return mask
+
+
+class HypergraphCentralitySelector(HypergraphPropagationSelector):
+    """Deprecated compatibility wrapper for earlier ``spectral_weight`` configs."""
+
+    def __init__(
+        self,
+        H: Any,
+        top_k: int = 50,
+        spectral_weight: float = 0.4,
+        damping: float = 0.85,
+        n_iter: int = 30,
+    ):
+        self.spectral_weight = spectral_weight
+        super().__init__(
+            H=H,
+            top_k=top_k,
+            propagation_weight=spectral_weight,
+            damping=damping,
+            n_iter=n_iter,
+        )
