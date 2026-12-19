@@ -47,6 +47,11 @@ def compute_relevance(X: np.ndarray, y: Any) -> np.ndarray:
         raise ValueError("X must be a two-dimensional samples-by-features matrix.")
     if y.ndim != 1 or len(y) != X.shape[0]:
         raise ValueError("y must be one-dimensional and match the rows of X.")
+    # The cached score path stores labels as a raw byte buffer. Object and
+    # string labels cannot be reconstructed safely with ``np.frombuffer``;
+    # encode categorical labels to stable integer class IDs first.
+    if y.dtype.kind in {"O", "U", "S"}:
+        _, y = np.unique(y.astype(str), return_inverse=True)
     return _compute_relevance_cached(
         X.tobytes(),
         y.tobytes(),

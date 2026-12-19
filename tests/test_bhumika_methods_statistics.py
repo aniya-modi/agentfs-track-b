@@ -198,10 +198,15 @@ class BhumikaMethodsStatisticsTests(unittest.TestCase):
     def test_fixed_configuration_cv_reports_new_metrics(self):
         X, y = self.X[:40, :12], np.repeat([0, 1], 20)
         X[20:, :2] += 2
+        from sklearn.model_selection import RepeatedStratifiedKFold
+        splits = list(RepeatedStratifiedKFold(
+            n_splits=2, n_repeats=1, random_state=42
+        ).split(X, y))
         result = run_repeated_nested_cv(
             X, y, lambda: PairwiseGraphSelector(H=sparse.eye(12), top_k=5),
             {"selector__top_k": [5], "classifier__C": [1.0]},
             n_splits=2, n_repeats=1, inner_splits=2,
+            cv_splits=splits,
         )
         self.assertEqual(len(result["fold_metrics"]), 2)
         self.assertIn("accuracy_bootstrap_ci", result)
