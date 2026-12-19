@@ -595,6 +595,23 @@ def _run_outer_fold(
         selector = best_pipeline.named_steps["selector"]
         selected_order = getattr(selector, "selection_order_", selected)
         relevance_scores = getattr(selector, "scores_", np.zeros(X_train.shape[1]))
+        diagnostic_selector = selector
+        while hasattr(diagnostic_selector, "selector_"):
+            diagnostic_selector = diagnostic_selector.selector_
+        selector_diagnostics: dict[str, Any] = {}
+        for attribute in (
+            "converged_",
+            "n_iter_",
+            "nonzero_coefficient_count_",
+            "zero_coefficient_count_",
+        ):
+            if hasattr(diagnostic_selector, attribute):
+                value = getattr(diagnostic_selector, attribute)
+                if isinstance(value, np.ndarray):
+                    value = value.tolist()
+                elif isinstance(value, np.generic):
+                    value = value.item()
+                selector_diagnostics[attribute.removesuffix("_")] = value
         imputed_train = best_pipeline.named_steps["imputer"].transform(X_train)
         return {
             "fold_index": fold_index,
@@ -610,6 +627,7 @@ def _run_outer_fold(
             "outer_test_indices": np.asarray(test_indices, dtype=int),
             "true_labels": np.asarray(y_test),
             "predicted_labels": np.asarray(predictions),
+            "selector_diagnostics": selector_diagnostics,
             "mean_absolute_correlation": mean_absolute_pairwise_correlation(
                 imputed_train,
                 selected,
@@ -949,6 +967,7 @@ def run_repeated_nested_cv(
             "outer_test_indices": np.asarray(item["outer_test_indices"], dtype=int).tolist(),
             "true_labels": np.asarray(item["true_labels"]).tolist(),
             "predicted_labels": np.asarray(item["predicted_labels"]).tolist(),
+            "selector_diagnostics": item.get("selector_diagnostics", {}),
         }
         if H is not None:
             c1, c2, c3 = pathway_hit_coverage(H, selected)

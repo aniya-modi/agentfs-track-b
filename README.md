@@ -121,14 +121,19 @@ and completion checklist.
 
 ## Bhumika's baseline and sensitivity runs
 
-Run the common 15-split selector comparison and the three-dataset HyperFS
-sensitivity sweep from the repository root:
+Run the common 15-split selector comparison and the three-dataset hypergraph
+relevance-propagation sensitivity sweep from the repository root:
 
 ```powershell
 py examples/run_bhumika_baseline_suite.py
 py examples/run_bhumika_sensitivity.py
+py examples/run_bhumika_baseline_suite.py --mrmr-candidate-sensitivity
 py examples/run_knockoff_null_calibration.py --reps 50
 ```
+
+The mRMR sensitivity command appends candidate-pool results and Elastic Net
+fold diagnostics to the existing baseline JSON. The main-run mRMR label is
+`MI-prefiltered mRMR-MID`; its configured candidate pool is 100.
 
 The baseline runner writes `data/results/bhumika_baseline_suite.json`,
 `data/results/summary.csv`, and a critical-difference diagram. The sensitivity

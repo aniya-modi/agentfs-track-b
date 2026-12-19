@@ -11,7 +11,7 @@ import pandas as pd
 
 from agentfs.bio_rag import BioRAGClient, load_probe_annotation
 from agentfs.cascade_filter import TwoStageKnockoffFilter
-from agentfs.hypergraph_centrality import HypergraphCentralitySelector
+from agentfs.hypergraph_centrality import HypergraphPropagationSelector
 from examples.run_month2_benchmark import build_kegg_incidence
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -45,7 +45,7 @@ def main() -> None:
     print("=== 2. Sparse KEGG Hypergraph H & Spectral Node Centrality Ranking ===")
     X_candidates = X[:, candidate_indices]
     H_sub = build_kegg_incidence(candidate_probes)
-    ranker = HypergraphCentralitySelector(H=H_sub, top_k=10, spectral_weight=0.4)
+    ranker = HypergraphPropagationSelector(H=H_sub, top_k=10, propagation_weight=0.4)
     ranker.fit(X_candidates, y)
     top_local = ranker.get_support(indices=True)
     top_probes = [candidate_probes[i] for i in top_local]

@@ -14,7 +14,7 @@ from .baseline_selectors import (
     PairwiseGraphSelector, PathwayGroupLassoSelector, RandomForestImportanceSelector, ReliefFSelector,
     SVMRFESelector,
 )
-from .hypergraph_centrality import HypergraphCentralitySelector
+from .hypergraph_centrality import HypergraphPropagationSelector
 from .schemas import FeatureSelectionConfig
 
 
@@ -65,11 +65,13 @@ class FeatureSelectionToolRegistry:
             "hypergraph_centrality": ToolSpec(
                 name="hypergraph_centrality",
                 description=(
-                    "Ranks genes by combining fold-local ANOVA F-scores with spectral "
-                    "random-walk centrality over the KEGG pathway hypergraph."
+                    "Ranks genes by blending fold-local ANOVA relevance with its "
+                    "iteratively propagated scores over the normalized KEGG pathway "
+                    "hypergraph operator. This is a propagation heuristic, not an "
+                    "eigenvector or spectral-centrality method."
                 ),
                 requires_hypergraph=True,
-                default_params={"spectral_weight": 0.4, "damping": 0.85},
+                default_params={"propagation_weight": 0.4, "damping": 0.85},
             ),
             "pairwise_graph": ToolSpec(
                 name="pairwise_graph",
@@ -86,8 +88,9 @@ class FeatureSelectionToolRegistry:
             "mrmr": ToolSpec(
                 name="mrmr",
                 description=(
-                    "Minimum Redundancy Maximum Relevance (mRMR) greedy selector balancing "
-                    "class separation against pairwise feature correlation."
+                    "MI-prefiltered mRMR-MID: shortlist candidates by training-fold "
+                    "mutual information, then greedily balance feature-class MI "
+                    "against mean pairwise feature MI."
                 ),
                 requires_hypergraph=False,
                 default_params={"candidate_pool": 500},
@@ -137,7 +140,7 @@ class FeatureSelectionToolRegistry:
             H = self.H
             if feature_indices is not None:
                 H = H[np.asarray(feature_indices, dtype=int), :]
-            return HypergraphCentralitySelector(H=H, top_k=config.k)
+            return HypergraphPropagationSelector(H=H, top_k=config.k)
         if config.method == "pairwise_graph":
             if self.H is None:
                 raise ValueError("Method 'pairwise_graph' requires pathway incidence matrix H.")

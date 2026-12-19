@@ -241,7 +241,12 @@ class SVMRFESelector(_TopKSelector):
 
 
 class ElasticNetSelector(_TopKSelector):
-    """Rank features by elastic-net logistic-regression coefficient magnitude."""
+    """Rank features by elastic-net logistic-regression coefficient magnitude.
+
+    ``converged_`` and ``n_iter_`` expose fold-local solver status. If fewer
+    than ``top_k`` coefficients are nonzero, zero-weight features fill the
+    remaining slots in original feature order (stable ties).
+    """
 
     def __init__(self, top_k: int = 50, C: float = 1.0, l1_ratio: float = 0.5, random_state: int = 42):
         self.top_k = top_k
@@ -256,7 +261,12 @@ class ElasticNetSelector(_TopKSelector):
                                  tol=1e-2, random_state=self.random_state)
         clf.fit(X, y)
         self.estimator_ = clf
-        self._set_support(np.max(np.abs(clf.coef_), axis=0), X.shape[1])
+        self.n_iter_ = np.asarray(clf.n_iter_, dtype=int).copy()
+        self.converged_ = bool(np.all(self.n_iter_ < clf.max_iter))
+        coefficient_scores = np.max(np.abs(clf.coef_), axis=0)
+        self.nonzero_coefficient_count_ = int(np.count_nonzero(coefficient_scores))
+        self.zero_coefficient_count_ = int(coefficient_scores.size - self.nonzero_coefficient_count_)
+        self._set_support(coefficient_scores, X.shape[1])
         return self
 
 

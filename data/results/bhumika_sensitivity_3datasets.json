@@ -3,7 +3,7 @@
   "design": {
     "cv": "5-fold stratified CV repeated 3 times; same 15 splits for all settings",
     "random_state": 42,
-    "merge_weight_parameter": "HypergraphCentralitySelector.spectral_weight",
+    "propagation_weight_parameter": "HypergraphPropagationSelector.propagation_weight",
     "weights": [
       0.0,
       0.2,
@@ -19,7 +19,8 @@
     "classifier": "median imputation, selector, standard scaling, balanced logistic regression C=1",
     "fold_local_variance_screen": "top 1000 by training-fold variance when input p > 1000",
     "bootstrap_ci": "percentile bootstrap over repeated outer splits; descriptive due overlap",
-    "dataset_ids": "GPL80 probes for Golub; Entrez gene IDs in the two CuMiDa matrices"
+    "dataset_ids": "GPL80 probes for Golub; Entrez gene IDs in the two CuMiDa matrices",
+    "feature_universe_note": "This saved historical sweep uses the 1,000-feature processed Golub matrix and should not be read as a sensitivity analysis of the current 7,129-probe Golub benchmark."
   },
   "kegg_snapshot": {
     "path": "data\\reference\\kegg_hsa_mapping_snapshot.json",
@@ -48,7 +49,7 @@
       "configurations": [
         {
           "k": 20,
-          "merge_weight": 0.0,
+          "propagation_weight": 0.0,
           "mean_accuracy": 0.9441269841269843,
           "accuracy_bootstrap_ci": [
             0.9161904761904763,
@@ -976,7 +977,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.2,
+          "propagation_weight": 0.2,
           "mean_accuracy": 0.9580952380952381,
           "accuracy_bootstrap_ci": [
             0.9346031746031748,
@@ -1904,7 +1905,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.4,
+          "propagation_weight": 0.4,
           "mean_accuracy": 0.9628571428571429,
           "accuracy_bootstrap_ci": [
             0.9444444444444445,
@@ -2832,7 +2833,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.6,
+          "propagation_weight": 0.6,
           "mean_accuracy": 0.9441269841269843,
           "accuracy_bootstrap_ci": [
             0.9152380952380953,
@@ -3760,7 +3761,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.8,
+          "propagation_weight": 0.8,
           "mean_accuracy": 0.9717460317460317,
           "accuracy_bootstrap_ci": [
             0.947936507936508,
@@ -4688,7 +4689,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.0,
+          "propagation_weight": 0.0,
           "mean_accuracy": 0.9631746031746032,
           "accuracy_bootstrap_ci": [
             0.9406349206349207,
@@ -6516,7 +6517,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.2,
+          "propagation_weight": 0.2,
           "mean_accuracy": 0.9631746031746032,
           "accuracy_bootstrap_ci": [
             0.9406349206349207,
@@ -8344,7 +8345,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.4,
+          "propagation_weight": 0.4,
           "mean_accuracy": 0.9679365079365081,
           "accuracy_bootstrap_ci": [
             0.9453968253968255,
@@ -10172,7 +10173,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.6,
+          "propagation_weight": 0.6,
           "mean_accuracy": 0.9723809523809525,
           "accuracy_bootstrap_ci": [
             0.9542857142857143,
@@ -12000,7 +12001,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.8,
+          "propagation_weight": 0.8,
           "mean_accuracy": 0.9812698412698413,
           "accuracy_bootstrap_ci": [
             0.9666666666666667,
@@ -13828,7 +13829,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.0,
+          "propagation_weight": 0.0,
           "mean_accuracy": 0.9676190476190476,
           "accuracy_bootstrap_ci": [
             0.9495238095238095,
@@ -17156,7 +17157,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.2,
+          "propagation_weight": 0.2,
           "mean_accuracy": 0.9720634920634922,
           "accuracy_bootstrap_ci": [
             0.9536507936507937,
@@ -20484,7 +20485,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.4,
+          "propagation_weight": 0.4,
           "mean_accuracy": 0.9812698412698413,
           "accuracy_bootstrap_ci": [
             0.9666666666666667,
@@ -23812,7 +23813,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.6,
+          "propagation_weight": 0.6,
           "mean_accuracy": 0.980952380952381,
           "accuracy_bootstrap_ci": [
             0.961904761904762,
@@ -27140,7 +27141,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.8,
+          "propagation_weight": 0.8,
           "mean_accuracy": 0.980952380952381,
           "accuracy_bootstrap_ci": [
             0.961904761904762,
@@ -30493,7 +30494,7 @@
       "configurations": [
         {
           "k": 20,
-          "merge_weight": 0.0,
+          "propagation_weight": 0.0,
           "mean_accuracy": 0.980952380952381,
           "accuracy_bootstrap_ci": [
             0.9523809523809524,
@@ -31421,7 +31422,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.2,
+          "propagation_weight": 0.2,
           "mean_accuracy": 0.980952380952381,
           "accuracy_bootstrap_ci": [
             0.9523809523809524,
@@ -32349,7 +32350,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.4,
+          "propagation_weight": 0.4,
           "mean_accuracy": 0.980952380952381,
           "accuracy_bootstrap_ci": [
             0.9523809523809524,
@@ -33277,7 +33278,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.6,
+          "propagation_weight": 0.6,
           "mean_accuracy": 0.980952380952381,
           "accuracy_bootstrap_ci": [
             0.9523809523809524,
@@ -34205,7 +34206,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.8,
+          "propagation_weight": 0.8,
           "mean_accuracy": 0.9904761904761905,
           "accuracy_bootstrap_ci": [
             0.9714285714285714,
@@ -35133,7 +35134,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.0,
+          "propagation_weight": 0.0,
           "mean_accuracy": 0.980952380952381,
           "accuracy_bootstrap_ci": [
             0.9523809523809524,
@@ -36961,7 +36962,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.2,
+          "propagation_weight": 0.2,
           "mean_accuracy": 0.980952380952381,
           "accuracy_bootstrap_ci": [
             0.9523809523809524,
@@ -38789,7 +38790,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.4,
+          "propagation_weight": 0.4,
           "mean_accuracy": 0.980952380952381,
           "accuracy_bootstrap_ci": [
             0.9523809523809524,
@@ -40617,7 +40618,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.6,
+          "propagation_weight": 0.6,
           "mean_accuracy": 0.980952380952381,
           "accuracy_bootstrap_ci": [
             0.9523809523809524,
@@ -42445,7 +42446,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.8,
+          "propagation_weight": 0.8,
           "mean_accuracy": 0.9904761904761905,
           "accuracy_bootstrap_ci": [
             0.9714285714285714,
@@ -44273,7 +44274,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.0,
+          "propagation_weight": 0.0,
           "mean_accuracy": 0.9904761904761905,
           "accuracy_bootstrap_ci": [
             0.9714285714285714,
@@ -47601,7 +47602,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.2,
+          "propagation_weight": 0.2,
           "mean_accuracy": 0.9904761904761905,
           "accuracy_bootstrap_ci": [
             0.9714285714285714,
@@ -50929,7 +50930,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.4,
+          "propagation_weight": 0.4,
           "mean_accuracy": 1.0,
           "accuracy_bootstrap_ci": [
             1.0,
@@ -54257,7 +54258,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.6,
+          "propagation_weight": 0.6,
           "mean_accuracy": 1.0,
           "accuracy_bootstrap_ci": [
             1.0,
@@ -57585,7 +57586,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.8,
+          "propagation_weight": 0.8,
           "mean_accuracy": 1.0,
           "accuracy_bootstrap_ci": [
             1.0,
@@ -60938,7 +60939,7 @@
       "configurations": [
         {
           "k": 20,
-          "merge_weight": 0.0,
+          "propagation_weight": 0.0,
           "mean_accuracy": 0.5781305114638448,
           "accuracy_bootstrap_ci": [
             0.5172839506172839,
@@ -61866,7 +61867,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.2,
+          "propagation_weight": 0.2,
           "mean_accuracy": 0.5533509700176366,
           "accuracy_bootstrap_ci": [
             0.4923280423280423,
@@ -62794,7 +62795,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.4,
+          "propagation_weight": 0.4,
           "mean_accuracy": 0.6074074074074073,
           "accuracy_bootstrap_ci": [
             0.5537918871252203,
@@ -63722,7 +63723,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.6,
+          "propagation_weight": 0.6,
           "mean_accuracy": 0.6148148148148148,
           "accuracy_bootstrap_ci": [
             0.5649007936507935,
@@ -64650,7 +64651,7 @@
         },
         {
           "k": 20,
-          "merge_weight": 0.8,
+          "propagation_weight": 0.8,
           "mean_accuracy": 0.6292768959435624,
           "accuracy_bootstrap_ci": [
             0.5781305114638449,
@@ -65578,7 +65579,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.0,
+          "propagation_weight": 0.0,
           "mean_accuracy": 0.6371252204585538,
           "accuracy_bootstrap_ci": [
             0.5967350088183422,
@@ -67406,7 +67407,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.2,
+          "propagation_weight": 0.2,
           "mean_accuracy": 0.6515873015873016,
           "accuracy_bootstrap_ci": [
             0.6031746031746033,
@@ -69234,7 +69235,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.4,
+          "propagation_weight": 0.4,
           "mean_accuracy": 0.6395061728395061,
           "accuracy_bootstrap_ci": [
             0.5893298059964727,
@@ -71062,7 +71063,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.6,
+          "propagation_weight": 0.6,
           "mean_accuracy": 0.6346560846560846,
           "accuracy_bootstrap_ci": [
             0.5953262786596121,
@@ -72890,7 +72891,7 @@
         },
         {
           "k": 50,
-          "merge_weight": 0.8,
+          "propagation_weight": 0.8,
           "mean_accuracy": 0.6519400352733686,
           "accuracy_bootstrap_ci": [
             0.603699294532628,
@@ -74718,7 +74719,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.0,
+          "propagation_weight": 0.0,
           "mean_accuracy": 0.6641093474426807,
           "accuracy_bootstrap_ci": [
             0.6134920634920636,
@@ -78046,7 +78047,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.2,
+          "propagation_weight": 0.2,
           "mean_accuracy": 0.6765432098765432,
           "accuracy_bootstrap_ci": [
             0.6422376543209877,
@@ -81374,7 +81375,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.4,
+          "propagation_weight": 0.4,
           "mean_accuracy": 0.6764550264550265,
           "accuracy_bootstrap_ci": [
             0.6429431216931217,
@@ -84702,7 +84703,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.6,
+          "propagation_weight": 0.6,
           "mean_accuracy": 0.6738977072310405,
           "accuracy_bootstrap_ci": [
             0.6396825396825396,
@@ -88030,7 +88031,7 @@
         },
         {
           "k": 100,
-          "merge_weight": 0.8,
+          "propagation_weight": 0.8,
           "mean_accuracy": 0.6666666666666666,
           "accuracy_bootstrap_ci": [
             0.6420634920634921,

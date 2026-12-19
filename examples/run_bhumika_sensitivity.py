@@ -1,4 +1,4 @@
-"""Sweep HyperFS merge weight and selected-feature count on 3 mapped datasets."""
+"""Sweep hypergraph relevance-propagation weight and feature count."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ sys.path.extend([str(PROJECT_ROOT / "src"), str(PROJECT_ROOT / "examples")])
 
 from agentfs.baseline_selectors import FoldLocalVarianceScreen
 from agentfs.evaluation import run_repeated_nested_cv
-from agentfs.hypergraph_centrality import HypergraphCentralitySelector
+from agentfs.hypergraph_centrality import HypergraphPropagationSelector
 from run_bhumika_baseline_suite import build_entrez_incidence, load_dataset
 from run_month4_benchmark import build_kegg_incidence, KEGG_SNAPSHOT_PATH
 
@@ -28,13 +28,14 @@ def main():
         "design": {
             "cv": "5-fold stratified CV repeated 3 times; same 15 splits for all settings",
             "random_state": 42,
-            "merge_weight_parameter": "HypergraphCentralitySelector.spectral_weight",
+            "propagation_weight_parameter": "HypergraphPropagationSelector.propagation_weight",
             "weights": list(weights),
             "selected_features": list(feature_counts),
             "classifier": "median imputation, selector, standard scaling, balanced logistic regression C=1",
             "fold_local_variance_screen": "top 1000 by training-fold variance when input p > 1000",
             "bootstrap_ci": "percentile bootstrap over repeated outer splits; descriptive due overlap",
             "dataset_ids": "GPL80 probes for Golub; Entrez gene IDs in the two CuMiDa matrices",
+            "feature_universe_note": "The current load_dataset('golub') source is the 1,000-feature processed matrix; this sweep is distinct from the all-7,129-probe Golub benchmark.",
         },
         "kegg_snapshot": {
             "path": str(KEGG_SNAPSHOT_PATH.relative_to(PROJECT_ROOT)),
@@ -51,8 +52,8 @@ def main():
         configurations = []
         for k in feature_counts:
             for weight in weights:
-                base_factory = lambda k=k, weight=weight: HypergraphCentralitySelector(
-                    H=H, top_k=k, spectral_weight=weight
+                base_factory = lambda k=k, weight=weight: HypergraphPropagationSelector(
+                    H=H, top_k=k, propagation_weight=weight
                 )
                 factory = (
                     (lambda base_factory=base_factory: FoldLocalVarianceScreen(base_factory(), 1000))
@@ -67,7 +68,7 @@ def main():
                 )
                 configurations.append({
                     "k": k,
-                    "merge_weight": weight,
+                    "propagation_weight": weight,
                     "mean_accuracy": result["mean_accuracy"],
                     "accuracy_bootstrap_ci": result["accuracy_bootstrap_ci"],
                     "mean_balanced_accuracy": result["mean_balanced_accuracy"],
@@ -98,16 +99,16 @@ def main():
         }
         for k in feature_counts:
             group = [row for row in configurations if row["k"] == k]
-            ax.plot([row["merge_weight"] for row in group],
+            ax.plot([row["propagation_weight"] for row in group],
                     [row["mean_balanced_accuracy"] for row in group],
                     marker="o", label=f"k={k}")
         ax.set_title(dataset.replace("cumida_", ""))
-        ax.set_xlabel("HyperFS merge weight w")
+        ax.set_xlabel("Relevance propagation blend weight")
         ax.set_xticks(weights)
         ax.grid(alpha=0.25)
     axes[0].set_ylabel("Mean balanced accuracy")
     axes[-1].legend(title="Selected features", loc="best")
-    figure.suptitle("HyperFS sensitivity across three datasets")
+    figure.suptitle("Hypergraph relevance propagation sensitivity")
     figure.tight_layout()
     plot_path = PROJECT_ROOT / "data/results/bhumika_sensitivity_3datasets.png"
     figure.savefig(plot_path, dpi=180, bbox_inches="tight")

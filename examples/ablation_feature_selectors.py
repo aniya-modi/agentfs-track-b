@@ -28,7 +28,7 @@ from agentfs.evaluation import (
     run_repeated_nested_cv,
     unique_mapped_gene_count,
 )
-from agentfs.hypergraph_centrality import HypergraphCentralitySelector
+from agentfs.hypergraph_centrality import HypergraphPropagationSelector
 from agentfs.hypergraph_experiments import BioStatSoftRedundancySelector, _rank_scores
 from agentfs.kegg import build_gene_pathway_memberships, build_kegg_incidence
 
@@ -111,10 +111,10 @@ def _ablation_methods(H: sparse.csr_matrix) -> list[AblationMethod]:
         ),
         AblationMethod(
             "M2_Existing_hypergraph",
-            lambda: HypergraphCentralitySelector(H=H, top_k=50, spectral_weight=0.4),
+            lambda: HypergraphPropagationSelector(H=H, top_k=50, propagation_weight=0.4),
             {
                 "selector__top_k": [50],
-                "selector__spectral_weight": [0.4],
+                "selector__propagation_weight": [0.4],
                 "classifier__C": CLASSIFIER_C_VALUES,
             },
         ),
@@ -1113,14 +1113,14 @@ def lambda_zero_diagnostics(
             },
         ),
         "M2": (
-            lambda: HypergraphCentralitySelector(
+            lambda: HypergraphPropagationSelector(
                 H=H,
                 top_k=top_k,
-                spectral_weight=0.4,
+                propagation_weight=0.4,
             ),
             {
                 "selector__top_k": [top_k],
-                "selector__spectral_weight": [0.4],
+                "selector__propagation_weight": [0.4],
                 "classifier__C": CLASSIFIER_C_VALUES,
             },
         ),
