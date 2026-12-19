@@ -151,3 +151,17 @@ py examples/run_bhumika_llm_select.py
 The Knockoff calibration script compares same-data and independent-row variance
 screens under a synthetic Gaussian global null. It reports an empirical rate and
 interval as a diagnostic; it does not prove formal FDR control on biological data.
+
+## Core implementation files
+
+| Path | Contents |
+| --- | --- |
+| `src/agentfs/selection_pipeline.py` | Runs local selector candidates and collects their evidence |
+| `src/agentfs/agent_graph.py` | Connects Planner, Bio-Refiner, Challenger, and Judge |
+| `src/agentfs/tool_registry.py` | Selector catalog and local execution tools |
+| `src/agentfs/hypergraph_centrality.py` | Pathway-informed hypergraph selector |
+| `src/agentfs/evaluation.py` | Nested/repeated cross-validation and stability metrics |
+| `src/agentfs/kegg.py` | Pathway and gene mapping utilities |
+| `examples/run_local_agent_graph.py` | End-to-end demonstration |
+| `docs/flow.md` | Project architecture and implemented data flow |
+| `docs/decisions.md` | Decision history and deferred work |

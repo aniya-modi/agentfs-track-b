@@ -7,3 +7,23 @@ __pycache__/
 data/raw/
 .pytest_cache/
 .ruff_cache/
+.DS_Store
+.phase2-cache/
+.phase2-checkpoints/
+.phase2-results/
+.phase3-cache/
+.phase3-checkpoints/
+.phase3-validation/
+*.pkl
+*.joblib
+*.tmp
+*.swp
+*~
+
+# Phase 3 generated artifacts
+.phase3-smoke/
+.phase3-recovery.*/
+data/reference/kegg_snapshot/
+
+# Python package metadata
+*.egg-info/

@@ -8,9 +8,11 @@ are learned from training folds only.
 from __future__ import annotations
 
 import warnings
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
+from scipy import sparse
 from scipy.optimize import minimize
 from scipy.special import expit
 from scipy.stats import rankdata
@@ -20,19 +22,66 @@ from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 
 
-def _rank_scores(X: np.ndarray, y: Any, incidence: Any) -> tuple[np.ndarray, np.ndarray]:
-    """Return normalized gene F-score ranks and pathway-propagated ranks."""
-    if incidence.shape[0] != X.shape[1]:
-        raise ValueError(
-            f"Incidence matrix has {incidence.shape[0]} rows for {X.shape[1]} input features"
-        )
+@lru_cache(maxsize=256)
+def _compute_relevance_cached(
+    X_bytes: bytes,
+    y_bytes: bytes,
+    X_shape: tuple[int, int],
+    y_dtype: str,
+) -> np.ndarray:
+    X = np.frombuffer(X_bytes, dtype=float).reshape(X_shape)
+    y = np.frombuffer(y_bytes, dtype=np.dtype(y_dtype))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         f_scores, _ = f_classif(X, y)
     f_scores = np.nan_to_num(f_scores, nan=0.0, posinf=1e12, neginf=0.0)
     gene_score = rankdata(f_scores, method="average")
-    gene_score = (gene_score - 1.0) / max(len(gene_score) - 1, 1)
+    return (gene_score - 1.0) / max(len(gene_score) - 1, 1)
 
+
+def compute_relevance(X: np.ndarray, y: Any) -> np.ndarray:
+    """Return normalized fold-local ANOVA F-score ranks for each feature."""
+    X = np.asarray(X, dtype=float)
+    y = np.asarray(y)
+    if X.ndim != 2:
+        raise ValueError("X must be a two-dimensional samples-by-features matrix.")
+    if y.ndim != 1 or len(y) != X.shape[0]:
+        raise ValueError("y must be one-dimensional and match the rows of X.")
+    return _compute_relevance_cached(
+        X.tobytes(),
+        y.tobytes(),
+        X.shape,
+        y.dtype.str,
+    )
+
+
+@lru_cache(maxsize=256)
+def _rank_scores_cached(
+    X_bytes: bytes,
+    y_bytes: bytes,
+    X_shape: tuple[int, int],
+    y_dtype: str,
+    H_data: bytes,
+    H_indices: bytes,
+    H_indptr: bytes,
+    H_shape: tuple[int, int],
+) -> tuple[np.ndarray, np.ndarray]:
+    X = np.frombuffer(X_bytes, dtype=float).reshape(X_shape)
+    y = np.frombuffer(y_bytes, dtype=np.dtype(y_dtype))
+    incidence = sparse.csr_matrix(
+        (
+            np.frombuffer(H_data, dtype=float),
+            np.frombuffer(H_indices, dtype=np.int32),
+            np.frombuffer(H_indptr, dtype=np.int32),
+        ),
+        shape=H_shape,
+    )
+    gene_score = _compute_relevance_cached(
+        X.tobytes(),
+        y.tobytes(),
+        X_shape,
+        y.dtype.str,
+    )
     pathway_size = np.asarray(incidence.sum(axis=0)).ravel()
     pathway_score = np.asarray(incidence.T @ gene_score).ravel()
     pathway_score /= np.maximum(pathway_size, 1)
@@ -41,6 +90,29 @@ def _rank_scores(X: np.ndarray, y: Any, incidence: Any) -> tuple[np.ndarray, np.
     propagated /= np.maximum(degree, 1)
     propagated[degree == 0] = gene_score[degree == 0]
     return gene_score, propagated
+
+
+def _rank_scores(X: np.ndarray, y: Any, incidence: Any) -> tuple[np.ndarray, np.ndarray]:
+    """Return normalized gene F-score ranks and pathway-propagated ranks."""
+    X = np.asarray(X, dtype=float)
+    if incidence.shape[0] != X.shape[1]:
+        raise ValueError(
+            f"Incidence matrix has {incidence.shape[0]} rows for {X.shape[1]} input features"
+        )
+    H_csr = sparse.csr_matrix(incidence, dtype=float)
+    H_csr.sum_duplicates()
+    H_csr.eliminate_zeros()
+    H_csr.data[:] = 1.0
+    return _rank_scores_cached(
+        X.tobytes(),
+        y.tobytes(),
+        X.shape,
+        y.dtype.str,
+        H_csr.data.tobytes(),
+        H_csr.indices.tobytes(),
+        H_csr.indptr.tobytes(),
+        H_csr.shape,
+    )
 
 
 def _correlation_matrix(X: np.ndarray) -> np.ndarray:
@@ -241,17 +313,13 @@ class HypergraphLapLogistic(ClassifierMixin, BaseEstimator):
             beta = parameters[1:]
             logits = intercept + Z @ beta
             probabilities = expit(logits)
-            data_loss = np.mean(
-                sample_weight * (np.logaddexp(0.0, logits) - y_binary * logits)
-            )
+            data_loss = np.mean(sample_weight * (np.logaddexp(0.0, logits) - y_binary * logits))
             l2_loss = 0.5 * lambda_l2 * np.dot(beta, beta)
             hypergraph_loss = 0.5 * lambda_h * beta @ laplacian @ beta
             residual = sample_weight * (probabilities - y_binary) / n_samples
             gradient = np.empty(n_features + 1)
             gradient[0] = residual.sum()
-            gradient[1:] = (
-                Z.T @ residual + lambda_l2 * beta + lambda_h * (laplacian @ beta)
-            )
+            gradient[1:] = Z.T @ residual + lambda_l2 * beta + lambda_h * (laplacian @ beta)
             return data_loss + l2_loss + hypergraph_loss, gradient
 
         result = minimize(

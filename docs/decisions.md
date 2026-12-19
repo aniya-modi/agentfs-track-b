@@ -88,6 +88,261 @@ below are exploratory and apply to the stated dataset and validation setup.
   univariate baseline. It remains useful as an interpretable experiment, not a
   demonstrated accuracy gain.
 
+### Add a separate pathway-coverage-greedy selector
+
+- **Decision:** Keep the existing complementary/redundancy selector as a
+  baseline and add a separate coverage-greedy selector.
+- **Formula:** For a selected set \(S\), use
+  `F(S) = sum(relevance(g) for g in S) + lambda_c * sum(w_e for covered pathways e)`,
+  where the default `sqrt` weighting uses `w_e = 1 / sqrt(|e|)`. The
+  implementation also supports inverse (`1 / |e|`) and uniform (`1`) weights.
+  The greedy marginal gain for adding gene `g` is
+  `relevance(g) + lambda_c * sum(w_e for pathways newly covered by g)`.
+- **Implementation:** `src/agentfs/coverage_greedy.py` provides a pure
+  `coverage_greedy` function and a sklearn-compatible
+  `CoverageGreedySelector`. The selector supports normalized F-score relevance
+  and the existing hypergraph-propagated relevance as separate variants.
+- **Nested-CV integration:** `examples/benchmark_feature_selectors.py` adds the
+  propagated-relevance selector to the existing repeated nested-CV runner with
+  the same outer splits, inner splits, imputation, scaling, classifier, and
+  random state as the other selectors. The initial grid tunes
+  `lambda_c` over `0.0`, `0.1`, and `0.5`, and separate fixed-coefficient
+  runs report the accuracy/coverage trade-off.
+- **Status:** Implemented as a separate experiment. It does not replace or
+  modify `BioStatSoftRedundancySelector`; both selectors can be compared on the
+  same nested-CV splits.
+
+### Conduct the M1-M5 ablation study
+
+- **Decision:** Compare fixed M1-M5 configurations on the same repeated
+  nested-CV splits, then compare real, degree-preserving randomized, and
+  absent hypergraphs for M5.
+- **Methods:** M1 uses F-score top-k relevance; M2 uses the existing
+  hypergraph-centrality selector; M3 uses the existing complementary
+  redundancy-aware selector; M4 uses coverage greedy with normalized F-score
+  relevance; M5 uses coverage greedy with hypergraph-propagated relevance.
+- **Comparisons:** M1 vs M2 tests propagation; M1 vs M4 tests the coverage
+  reward; M2 vs M5 tests coverage against the existing hypergraph selector;
+  M3 vs M5 tests the new objective against the existing complementary
+  approach; M4 vs M5 tests propagation; real vs randomized vs absent M5
+  hypergraphs tests whether genuine pathway structure contributes.
+- **Implementation:** `examples/ablation_feature_selectors.py` runs the
+  experiment and prints paired balanced-accuracy and macro-F1 differences.
+  The randomized hypergraph preserves gene membership counts and pathway
+  sizes through degree-preserving edge swaps.
+- **Observed Golub result:** The full 5-fold × 3-repeat run gave mean balanced
+  accuracy of 0.9656 for M1, 0.9689 for M2, 0.9278 for M3, 0.9526 for M4,
+  0.9444 for M5 real, 0.9474 for M5 randomized, and 0.9656 for M5 absent.
+  Paired balanced-accuracy differences were M1-M2 +0.0033, M1-M4 -0.0130,
+  M2-M5 -0.0244, M3-M5 +0.0167, M4-M5 -0.0081, real-random +0.0030, and
+  real-no-hypergraph +0.0211. The differences were small relative to their
+  fold-level variability; the run does not establish a predictive gain from
+  coverage or genuine pathway structure.
+- **Complete metric result:** The corrected full metric run reported
+  Jaccard/Kuncheva/Nogueira
+  stability of   0.5470/0.7029/0.7029 for M1, 0.6091/0.7533/0.7533 for M2,
+  0.3292/0.4896/0.4896 for M3, 0.4155/0.5811/0.5811 for M4,
+  0.6093/0.7529/0.7529 for M5 real, 0.6363/0.7740/0.7740 for M5 randomized,
+  and 0.5470/0.7029/0.7029 for M5 absent.
+  M4 had the lowest mean absolute selected-feature correlation (0.2668) and
+  highest mean pathway coverage (0.9195), while M5 real had 0.2765 correlation
+  and 0.7472 pathway coverage. M3 selected only unannotated genes in the
+  reported fold aggregates, with an unannotated-gene proportion of 1.0000.
+  M5 absent now uses the original KEGG matrix for coverage evaluation; its
+  0.1947 unannotated-gene proportion matches M1 because the two methods
+  selected identical feature sets in all 15 folds. Runtime was approximately
+  0.13-0.15 seconds per outer fold in this local environment.
+- **Nogueira correction:** The original implementation used population
+  variance (`ddof=0`) and a Bernoulli denominator, producing approximately
+  zero for every method. The reference formula uses sample variance
+  (`ddof=1`) with `q = mean_k / n_features`. A full-Golub M1 diagnostic
+  confirmed a `(15, 7129)` matrix, 50 ones in every row, valid original
+  indices, and exact equality between Nogueira and mean pairwise Kuncheva:
+  `0.7028684169811448`. The old zero-valued Nogueira results must not be used.
+
+### Investigate M3 and no-hypergraph annotation results
+
+- **M5 no-hypergraph:** The selector receives an empty incidence matrix, but
+  coverage is evaluated with the original KEGG matrix. M1 and M5 no-hypergraph
+  selected identical feature indices in all 15 outer folds. Their balanced
+  accuracy, correlation, coverage, and unannotated-gene proportions therefore
+  match.
+- **M3:** The selector receives the original KEGG matrix and retains original
+  feature indices. A full-Golub first-fold diagnostic showed that all 150
+  candidate genes in M3's candidate pool were unannotated, and all 50 selected
+  genes were unannotated. The result is therefore genuine selector behavior,
+  not an evaluation-matrix bug.
+- **Likely mechanism:** `_rank_scores` falls back to the original gene score
+  for genes with no pathway membership. In M3's blended relevance, those
+  unannotated genes can receive a higher score than annotated genes whose
+  propagated pathway score is lower. The candidate pool is then entirely
+  unannotated, and the redundancy penalty cannot recover annotated candidates.
+- **Status:** M5 no-hypergraph evaluation is corrected. M3's unannotated
+  selection is documented as a behavior requiring a future design decision;
+  it should not be described as an annotation-evaluation bug.
+- **Status:** Implemented and executed on the Golub benchmark. The result is
+  exploratory and does not establish generalization or clinical validity.
+
+### Evaluate selection quality with the complete metric set
+
+- **Decision:** Report balanced accuracy, macro-F1, Jaccard stability,
+  Kuncheva stability, Nogueira stability, mean absolute selected-feature
+  correlation, unique pathway coverage, weighted pathway coverage,
+  unannotated-gene proportion, and runtime.
+- **Fold-local rule:** Correlations are calculated from the outer training
+  fold after its fitted median imputer. Selected indices come from the
+  fold-local selector. The KEGG incidence matrix is fixed external annotation
+  and is reused across folds.
+- **Coverage denominator:** Available pathways are non-empty pathways in the
+  feature universe. Pathway coverage is the fraction of available pathways
+  touched by the selected set. Weighted coverage normalizes the sum of
+  selected pathway weights by the sum of all available pathway weights.
+- **Stability:** Jaccard and Kuncheva remain available. Nogueira stability
+  uses the selection-indicator matrix and the Bernoulli variance denominator,
+  so it supports variable-size selected sets.
+- **Implementation:** `src/agentfs/evaluation.py` computes per-fold metrics
+  and aggregate means. `examples/ablation_feature_selectors.py` prints the
+  complete ablation table.
+- **Status:** Implemented. No Ollama or Llama setup is required because these
+  metrics are deterministic NumPy/SciPy/sklearn calculations.
+
+### Evaluate pathway-level stability
+
+- **Decision:** Compute pathway-level Jaccard and chance-corrected Nogueira
+  stability for `min_hits=1,2,3`, using the original KEGG matrix for every
+  method, including randomized and no-hypergraph controls.
+- **Baselines:** Compare each method with uniform random feature panels and
+  annotation-degree-matched random panels of the same panel size. The degree
+  matched baseline preserves each reference panel's annotation-degree
+  distribution as closely as possible.
+- **Interpretation:** Raw pathway Jaccard is not interpreted alone because
+  broad pathway coverage can create naturally high overlap. Nogueira and
+  random-panel baselines provide chance-corrected and null comparisons.
+- **Implementation:** `src/agentfs/evaluation.py` builds a run-by-pathway
+  selection matrix and computes one-, two-, and three-hit stability.
+  `examples/ablation_feature_selectors.py` prints the actual method,
+  uniform-random panel, and degree-matched panel results.
+- **Observed Golub result:** M1 pathway Jaccard at `min_hits=1,2,3` was
+  `0.7432/0.6079/0.5640`; M4 was `0.9445/0.7785/0.6206`; M5 real was
+  `0.9730/0.9167/0.9299`. M3 was `nan` because all selected genes were
+  unannotated. Uniform random-panel Jaccard was
+  `0.3483/0.1921/0.1461`. These values show that broad pathway coverage can
+  create high raw overlap and must be interpreted against the baselines.
+- **Status:** Implemented and executed on the Golub benchmark. No Ollama or
+  Llama setup is required.
+
+### Diagnose annotation bias and multi-hit coverage
+
+- **Decision:** Report annotation-degree diagnostics and multi-hit coverage
+  without changing the coverage-greedy optimization objective.
+- **Metrics:** Mean, maximum, and median pathways per selected gene; selected
+  genes with at least two or three pathways; unique mapped genes; and
+  single-, two-, and three-hit pathway coverage fractions `C1/C2/C3`.
+- **Controls:** Random 50-feature panels and annotation-degree-matched panels
+  use the same original KEGG matrix for coverage evaluation.
+- **Observed Golub result:** M4 selected genes with mean annotation degree
+  `15.1813`, maximum `121`, and median `8.2667`. It had `48.27` selected genes
+  with at least two pathways and `45.60` with at least three. Its
+  `C1/C2/C3` was `0.9195/0.5423/0.2776`. The degree-matched control had
+  `C1/C2/C3` `0.7102/0.5155/0.3373`.
+- **Interpretation:** M4's very high single-hit coverage is consistent with
+  its explicit coverage objective and with selecting heavily annotated genes.
+  However, its three-hit coverage is below the degree-matched control. This
+  indicates that high single-hit coverage alone does not establish broad,
+  deeply represented biological evidence. It may be spreading selections
+  thinly across pathways rather than representing many pathways by multiple
+  genes.
+- **Status:** Implemented and executed. These metrics are diagnostic only;
+  they do not change the selector objective.
+
+### Complete P0 randomized-hypergraph and sensitivity checks
+
+- **Decision:** Run M5 randomized across independent topology seeds and
+  evaluate M4/M5 over the full lambda grid, while keeping the random topology
+  fixed across all 15 folds within one seed.
+- **Randomized-seed results:** Seed 42 had 15 unique feature panels, 1 unique
+  pathway mask, 28 features in every panel, 203 pathways covered every fold,
+  171 never covered, and mean/min/max pathway coverage of 0.5472. Seed 43 had
+  15 panels, 6 masks, 27 common features, 216 always-covered pathways, and
+  150 never-covered pathways. Seed 44 had 15 panels, 3 masks, 27 common
+  features, 207 always-covered pathways, and 165 never-covered pathways.
+- **Mechanism check:** Seed 42's feature panels differed, but every fold
+  produced the same pathway mask. Its mean relevance was 0.8430 and mean
+  coverage reward was 0.4776; relevance dominated 554 of 750 greedy steps,
+  while coverage dominated 196. The top annotated selected feature contributed
+  59.61% of covered pathways on average and the top five contributed 86.70%.
+- **Randomization check:** Each seed preserved gene and pathway degrees,
+  reused one topology across all folds, and changed 54,272-54,532
+  memberships (about 1.72 times the original nonzero count).
+- **Lambda sensitivity:** M4's C1 coverage rose from 0.4352 at lambda 0 to
+  0.9457 at lambda 1; M5's C1 rose from 0.0000 at lambda 0/0.01 to 0.9008 at
+  lambda 1. M5's 0.05/0.10 settings selected only unannotated features in the
+  reported fold aggregates.
+- **Status:** Implemented and executed. The P0 table is printed by
+  `examples/ablation_feature_selectors.py` and includes the consolidated,
+  lambda-sensitivity, and randomization-seed outputs.
+
+### Resolve lambda-zero equivalence
+
+- **Finding:** M4 at `lambda_c=0` was identical to M1 in every one of the 15
+  outer folds. M5 at `lambda_c=0` was identical to the matched propagated
+  top-k baseline in every fold, but was not identical to M2.
+- **Why:** M2 uses spectral hypergraph centrality, whereas M5's
+  `lambda_c=0` form ranks propagated relevance and selects the top k. M2 and
+  M5 are therefore intentionally different configurations.
+- **Coverage:** M5 at `lambda_c=0` reported zero pathway coverage in every
+  fold because its propagated relevance selected only unannotated genes.
+  M2 retained non-empty pathway representation.
+- **Status:** Implemented a `PropagatedTopKSelector` matched baseline and
+  fold-level lambda-zero diagnostics. Regression tests verify M1/M4 equality
+  and M5/matched propagated top-k equality.
+
+### Run reduced P1 feature-budget and weighting experiments
+
+- **Feature budgets:** M4/M5 were evaluated at k=20, 50, and 100 with
+  `lambda_c=0.5` and sqrt weighting.
+- **Observed k=50:** M4 balanced accuracy was 0.9526 and M5 was 0.9444.
+  M4 C1/C2/C3 was 0.9195/0.5423/0.2776; M5 was 0.7472/0.3278/0.1112.
+- **Weighting:** At k=50 and lambda=0.5, uniform weighting gave M4 C1 0.9540
+  and M5 C1 0.9641. Sqrt gave M4 0.9195 and M5 0.7472. Inverse gave M4
+  0.8284 and M5 0.3127. These results show that weighting changes both
+  coverage and predictive metrics; no weighting scheme establishes a general
+  predictive gain.
+- **Complete report:** The P1 table includes balanced accuracy, macro-F1,
+  feature and pathway stability, C1/C2/C3, correlation, concentration,
+  unique mapped genes, unannotated proportion, runtime, and random controls.
+
+### Implement M6 diminishing-return coverage
+
+- **M6a:** Logarithmic coverage without degree correction.
+- **M6b:** Degree-corrected capped-linear coverage.
+- **M6c:** Degree-corrected logarithmic coverage:
+  `F(S) = sum relevance(g) + lambda_c * sum w_e * log(1 + sum a_g)`
+  with `a_g = 1/sqrt(max(1,d_g))`.
+- **Implementation:** `src/agentfs/diminishing_coverage.py` provides a
+  sparse sklearn-compatible selector, incremental marginal gains, raw-score
+  output, and `coverage_normalization="max_initial"`.
+- **Status:** Implemented separately from M4 and existing selectors.
+
+### Evaluate M4/M6 fixed and inner-CV-tuned coefficients
+
+- **Fixed lambda=0.5:** M4 balanced accuracy was 0.9526; M6a 0.9489; M6b
+  0.9726; M6c 0.9726. M6b/M6c had the highest fixed-lambda balanced accuracy
+  in this run, but this is one small Golub experiment and does not establish
+  generalization.
+- **Fixed C1/C2/C3:** M4 0.9195/0.5423/0.2776; M6a
+  0.7563/0.5863/0.4566; M6b 0.8036/0.6616/0.5288; M6c
+  0.7968/0.6379/0.5119.
+- **Inner-CV tuned:** M4 selected mean lambda 0.1733; M6a 0.4133; M6b
+  0.1140; M6c 0.3500. M6a/M6b/M6c tuned balanced accuracies were
+  0.9689/0.9622/0.9656.
+- **Stability:** M6 fixed variants had higher feature Jaccard/Kuncheva/Nogueira
+  than M4 in this run. M6c fixed feature stability was
+  0.6275/0.7677/0.7677.
+- **Limitations:** These results are exploratory, use one dataset and one
+  validation setup, and do not demonstrate predictive improvement or clinical
+  validity.
+
 ### Reduce redundant selected genes
 
 - **Decision tested:** Add hard correlation pruning or a soft redundancy
@@ -270,6 +525,130 @@ below are exploratory and apply to the stated dataset and validation setup.
   reconciliation and a matching rerun are pending. No repository source code
   was changed.
 
+## Month 2 selectors and benchmark implementation (2026-11-16)
+
+### Add mRMR and explicit L1 selectors
+
+- **Decision:** Compare F-score selection with mRMR and L1-regularized logistic
+  feature ranking.
+- **Why:** mRMR trades off ALL/AML relevance against correlated duplicate
+  signals. L1 logistic regression provides a sparse-model-based ranking.
+- **Implementation:** `MRMRSelector` learns ANOVA relevance and feature
+  correlations in `fit`; `LassoSelector` standardizes training features and
+  explicitly sets `penalty="l1"` with the `liblinear` solver. Both expose
+  sklearn-compatible `transform` and `get_support` methods.
+- **Status:** Implemented in `src/agentfs/baseline_selectors.py`. This change
+  does not claim either selector improves accuracy; results must come from the
+  repeated nested-CV benchmark.
+
+### Evaluate selectors using repeated nested cross-validation
+
+- **Decision:** Keep imputation, selection, scaling, model tuning, and
+  classifier fitting inside nested CV. Report accuracy, balanced accuracy,
+  macro F1, and feature stability across repeated outer folds.
+- **Why:** With 7,129 probes and only 72 samples, fitting selection on all
+  samples before splitting would leak label information into evaluation.
+- **Implementation:** `run_repeated_nested_cv` uses 3 inner folds and repeated
+  stratified outer folds by default. It records selected indices, Jaccard
+  stability, and the best settings per fold. The benchmark separately
+  calculates Kuncheva stability for fixed-size selections.
+- **Status:** Implemented in `src/agentfs/evaluation.py` and
+  `examples/benchmark_feature_selectors.py`. No benchmark run is recorded by this code
+  change.
+
+### Treat screened knockoffs as exploratory
+
+- **Decision:** Do not report formal FDR control for a workflow that first
+  selects candidates using ANOVA or mutual information computed with class
+  labels.
+- **Why:** The label-informed screen and unverified Gaussian Model-X
+  assumptions do not establish a formal FDR guarantee. Forcing a minimum
+  number of selected probes would also break fidelity to knockoff rejections.
+- **Implementation:** `TwoStageKnockoffFilter` reports the threshold as a
+  requested value, sets `formal_fdr_control_` to false, and returns exactly the
+  knockoff rejections without a minimum-feature fallback. `knockpy` is an
+  optional analysis dependency.
+- **Status:** Implemented in `src/agentfs/knockoff_selector.py` and
+  `pyproject.toml`. It is an exploratory selector, not a validated biomarker
+  or diagnostic method.
+
+### Preserve KEGG inputs and make the joint report explicitly exploratory
+
+- **Decision:** Cache the KEGG API responses used to make pathway memberships,
+  and label the full-data probe report as exploratory.
+- **Why:** Live pathway data can change between runs, and the joint report uses
+  the full Golub labels to choose probes; it is not a held-out performance
+  estimate. It must not be described as clinical evidence.
+- **Implementation:** `benchmark_feature_selectors.py` saves the KEGG responses and
+  prints their SHA-256 hashes. `generate_gene_pathway_report.py` records its full-data
+  selection status, requested knockoff threshold, and absence of formal FDR
+  control in the JSON report. Live NCBI lookup requires `NCBI_EMAIL` from the
+  environment.
+- **Dependency boundary:** The joint example currently uses the existing
+  `BioStatSoftRedundancySelector` from `main`. It does not depend on or change
+  the centrality selector being brought in separately by `e35d11d`; it can be
+  switched to that selector after the planned merge.
+- **Status:** Implemented in the two Month 2 examples. No live API request or
+  output report was generated during implementation.
+
+## Four-agent orchestration (2026-11-17)
+
+### Build a validated Planner, Bio-Refiner, Challenger, and Judge graph
+
+- **Decision:** Use LangGraph to coordinate four roles around local selector
+  tools: Planner proposes selector configurations, Bio-Refiner reviews the
+  executed feature candidates with supplied gene/pathway context, Challenger
+  examines measured validation and stability evidence, and Judge chooses among
+  executed candidates or requests revision.
+- **Why:** Role separation makes proposals, biological review, criticism, and
+  final selection traceable. Pydantic V2 output models prevent malformed
+  configurations from silently entering the handoff.
+- **Fallback policy:** Retry invalid agent outputs up to the input's
+  `max_agent_retries`. Judge revision requests loop through the graph up to
+  `max_revision_rounds`; after that, select the best executed candidate by
+  nested-CV balanced accuracy, macro-F1, stability, and pathway coverage, and
+  mark the result as a fallback.
+- **Data boundary:** Agent state and runner context carry dataset metadata,
+  candidate feature IDs, measured summaries, and supplied Bio-RAG records.
+  Expression values and sample-level labels stay in the local selector
+  executor closure and never enter model context.
+- **Status:** Implemented across `agent_graph.py`, `agent_state.py`,
+  `schemas.py`, `ollama_runners.py`, and `selection_pipeline.py`. The demo now
+  executes candidate selectors inside nested CV, fits final exploratory
+  feature lists locally, resolves a bounded set of selected IDs through
+  optional Bio-RAG, and prints all agent/tool outputs. This integrated path has
+  not yet been run end-to-end after the change.
+- **Ollama setup:** Ollama was installed with Homebrew and its `llama3.2` model
+  was pulled successfully. The runner uses Ollama's local chat endpoint with
+  each role's Pydantic JSON schema and validates responses again in the graph.
+  Live Bio-RAG requires a platform annotation and `NCBI_EMAIL`.
+- **Demo visibility:** Print each validated role output in the example so the
+  audience can inspect each handoff, rather than only seeing the Judge's final
+  decision. This makes the agent workflow auditable and helps distinguish
+  measured feature selection from a medical diagnosis.
+- **Execution failure behavior:** If a local executor was configured but no
+  candidate completed, return a zero-confidence fallback with no selected IDs
+  or CV metrics. Do not label a configuration-only recommendation as completed
+  feature selection.
+
+### Generalize the project around supervised numeric feature selection
+
+- **Decision:** Accept labeled numeric tabular CSV inputs with any number of
+  classes. Keep microarray platform annotations optional; enable KEGG
+  hypergraph selection only when the user supplies a matching annotation.
+- **Why:** This makes the selector workflow reusable beyond one cancer dataset
+  without claiming that the current code supports every medical modality.
+- **Data flow:** The local Python executor owns the feature matrix and target.
+  LLM agents receive feature identifiers, compact nested-CV results, and
+  bounded biological contexts only.
+- **Evaluation boundary:** The Judge uses candidate CV summaries to select a
+  method, so the winning candidate score is for agent review and is not a
+  separate unbiased estimate. A separate outer evaluation is required for
+  final performance claims.
+- **Status:** Generic numeric CSV arguments and optional annotation support
+  are implemented in the demo. Categorical encoders, images, clinical text,
+  unsupervised selection, and external-cohort evaluation remain future work.
+
 ## Decided but not implemented
 
 The following are accepted as **future experiments to investigate**, based on
@@ -299,9 +678,82 @@ coded, evaluated, or shown to improve accuracy.
 Do not describe any item above as an accuracy improvement until repeated
 nested evaluation supports that conclusion.
 
+## Presentation delivery
+
+### Use a visual animation film for the project demonstration
+
+- **Decision:** Lead with a short, locally hosted animated film, then keep the
+  detailed walkthrough available for presenters. The film animates the sample
+  matrix, pathway hyperedges, feature ranking, and a hand-off among four
+  illustrated human-like agents.
+- **Why:** The project should be understood through visible movement and
+  relationships, not a sequence of text-heavy panels. The animated hypergraph
+  shows shared probe membership, while the agent scene makes each role's work
+  and hand-offs visible.
+- **Motion refinement:** Remove looping movement from agent illustrations,
+  arrows, nodes, and pathway outlines after review found them flickery. Keep
+  only one-time scene, data, bar, and shortlist entrances that explain the
+  workflow. Remove presenter names and talk timings from the website.
+- **Evidence shown:** The page uses the verified GPL80/KEGG incidence counts,
+  the selector formula from `HypergraphCentralitySelector`, and the recorded
+  3-repeat × 5-fold Colab result for the class-aware complementary selector.
+  It labels that Colab method separately from the repository's current
+  `hypergraph_centrality` tool.
+- **Scope boundary:** The film is an explanatory animation, not a recording or
+  live execution of feature selection, Ollama, or Bio-RAG. Illustrative rank
+  bars are identified as illustrative. The live agent demo remains
+  `python examples/run_local_agent_graph.py`.
+- **Status:** Implemented in `demo/index.html` with play, pause, replay, and
+  scene seeking; local launch instructions are in `README.md`.
+
 ## Decision log maintenance
 
 When adding a decision, record its date, status (`decided; not implemented`,
 `implemented`, `deferred`, or `rejected`), rationale, and evidence. Link to the
 code/notebook and state the validation setup for any reported score. Keep
 exploratory and external-test results distinct.
+
+### Define a versioned input contract before generalizing the pipeline
+
+- **Decision:** Generalize first across labeled, tabular microarray expression
+  datasets with preserved sample IDs and feature IDs, explicit data/platform
+  metadata, and platform-matched annotations for biological context.
+- **Why:** Preprocessing and identifier meaning vary by platform and modality.
+  A clearly bounded contract prevents accidental use of a Golub-specific
+  assumption on another dataset and avoids claiming support for all medical
+  data.
+- **Implementation plan:** Validate shape, orientation, ID uniqueness, numeric
+  values, missing/non-finite data, label alignment/class counts, and whether
+  the requested stratified CV folds are feasible. Preserve feature IDs, report
+  annotation coverage, and disable pathway/Bio-RAG features when a verified
+  matching annotation is unavailable. Fit learned preprocessing within each
+  training fold.
+- **Baseline before this work:** The agent demo accepted a numeric CSV with
+  samples as rows and an embedded target column. The default Golub path has
+  GPL80 annotation and KEGG context. The new loader extends this input path,
+  but does not yet validate other platforms end to end.
+- **Implementation:** `src/agentfs/dataset_input.py` loads CSV/TSV inputs,
+  aligns separate labels by sample ID, reports aggregate validation metadata,
+  and checks class counts against the requested nested-CV folds. The CLI accepts
+  `--labels-file`, `--sample-id-column`, `--labels-id-column`, declared scale,
+  and preprocessing history. The old Golub file uses a warned row-order mode
+  because it has no sample-ID field.
+- **Status:** Input validation and the initial tabular loader are implemented;
+  platform adapters, fold-local preprocessing, independent-platform
+  validation, and machine-readable annotation coverage remain open. The CLI
+  reports annotation coverage as text and trusts the supplied platform ID.
+
+### Parse current KEGG gene-list records by their names field
+
+- **Decision:** When a KEGG `list/{organism}` row has four tab-separated
+  fields, parse the gene symbols from the fourth (names) field; retain the
+  two-column fallback for older or alternate cached responses.
+- **Why:** Treating the second field as the description read the gene type or
+  genomic position as a symbol and severely undercounted probe-to-pathway
+  memberships.
+- **Evidence:** The recorded Golub mapping changed from 473 to 4,555 covered
+  probes when rebuilt from the November 2026 KEGG snapshot. This supports the
+  parser correction; it does not imply improved predictive accuracy.
+- **Status:** Implemented in `src/agentfs/kegg.py`. The large KEGG snapshots
+  and generated benchmark/report artifacts from the source commit are kept
+  local and excluded from the new implementation commit.
