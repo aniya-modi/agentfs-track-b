@@ -139,13 +139,24 @@ The baseline runner writes `data/results/bhumika_baseline_suite.json`,
 `data/results/summary.csv`, and a critical-difference diagram. The sensitivity
 runner writes its JSON results and plot under `data/results/`. Both use the
 fixed KEGG response snapshot at `data/reference/kegg_hsa_mapping_snapshot.json`.
-The two CuMiDa matrices use fold-local top-variance screening; repeated GSE45827
-GSM rows are averaged before CV. The Colon matrix retains `att_*` positions and
-is therefore excluded from pathway-based comparisons. See the manuscript draft
-for the remaining validation limits, including the exploratory status of the
-Knockoff procedure and the currently unavailable local LLM runtime. The pathway
-group-lasso baseline uses overlapping pathway groups and appears in the updated
-summary for mapped datasets. To run the symbol-only LLM baseline, start Ollama,
+Golub uses all 7,129 original probes; CuMiDa selectors use a fold-local
+top-variance screen to 1,000 candidates. All methods in a dataset receive the
+same explicit 15 outer splits. The runner saves a train/test sample-ID manifest
+for each dataset and stores held-out sample IDs, labels, and predictions with
+each fold. `summary.csv` reports C1/C2/C3 as pathway-universe coverage and gives
+selected-feature KEGG annotation rate in a separate column.
+
+GSE45827 labels were corrected from the NCBI GEO sample titles: GSM1116169–
+GSM1116179 are Normal; the other represented samples are tumor subtypes. Its 22
+duplicate GSMs (two technical arrays per GSM) are averaged before CV, and the
+14 GEO cell-line samples are absent from this CuMiDa matrix. Results should be
+read with the cohort composition and 125:11 class imbalance in mind. The Colon
+matrix retains `att_*` positions and is therefore excluded from pathway-based
+comparisons. See the manuscript draft for the remaining validation limits,
+including the exploratory status of the Knockoff procedure and the currently
+unavailable local LLM runtime. Pathway group lasso is excluded from the
+harmonized comparison because its full-probe Golub fit did not complete its
+first fold within several minutes. To run the symbol-only LLM baseline, start Ollama,
 pull a model such as `llama3.2`, then run:
 
 ```powershell

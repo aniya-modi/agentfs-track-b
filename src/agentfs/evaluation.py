@@ -544,6 +544,7 @@ def _run_outer_fold(
     y_train: np.ndarray,
     X_test: np.ndarray,
     y_test: np.ndarray,
+    train_indices: np.ndarray,
     test_indices: np.ndarray,
     selector_factory: Callable[[], Any],
     param_grid: dict[str, list[Any]],
@@ -624,6 +625,7 @@ def _run_outer_fold(
             "selector_history": list(getattr(selector, "history_", [])),
             "best_params": dict(search.best_params_),
             "inner_cv_balanced_accuracy": float(search.best_score_),
+            "outer_train_indices": np.asarray(train_indices, dtype=int),
             "outer_test_indices": np.asarray(test_indices, dtype=int),
             "true_labels": np.asarray(y_test),
             "predicted_labels": np.asarray(predictions),
@@ -640,6 +642,7 @@ def build_experiment_fingerprint(
     X: np.ndarray,
     y: np.ndarray,
     *,
+    sample_ids: list[str] | None = None,
     feature_ids: list[str] | None,
     H: Any | None,
     param_grid: dict[str, list[Any]],
@@ -692,6 +695,7 @@ def build_experiment_fingerprint(
         "dataset_content_sha256": hashlib.sha256(X_array.tobytes()).hexdigest(),
         "label_content_sha256": hashlib.sha256(y_array.tobytes()).hexdigest(),
         "label_order": [str(item) for item in y_array.tolist()],
+        "sample_ids": [str(item) for item in sample_ids] if sample_ids is not None else None,
         "feature_ids": [str(item) for item in feature_ids],
         "feature_order": [str(item) for item in feature_ids],
         "incidence_shape": list(H_array.shape) if H_array is not None else None,
@@ -773,6 +777,7 @@ def run_repeated_nested_cv(
     export_path: str | Path | None = None,
     probe_to_gene: Any | None = None,
     gene_to_pathways: Any | None = None,
+    sample_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Evaluate a selector and logistic model with all fitting inside CV folds."""
     X_arr = np.asarray(X)
@@ -781,6 +786,11 @@ def run_repeated_nested_cv(
         raise ValueError("X must be a two-dimensional samples-by-features matrix.")
     if y_arr.ndim != 1 or len(y_arr) != X_arr.shape[0]:
         raise ValueError("y must be one-dimensional and match the rows of X.")
+    if sample_ids is not None:
+        if len(sample_ids) != X_arr.shape[0]:
+            raise ValueError("sample_ids must contain one ID per expression row.")
+        if len(set(map(str, sample_ids))) != len(sample_ids):
+            raise ValueError("sample_ids must be unique after any replicate aggregation.")
     if n_splits < 2 or inner_splits < 2 or n_repeats < 1:
         raise ValueError("Use at least two folds and one outer repeat.")
     if n_jobs == 0:
@@ -835,6 +845,7 @@ def run_repeated_nested_cv(
     fingerprint = build_experiment_fingerprint(
         X_arr,
         y_arr,
+        sample_ids=sample_ids,
         feature_ids=feature_ids,
         H=H,
         param_grid=param_grid,
@@ -874,6 +885,7 @@ def run_repeated_nested_cv(
             y_arr[train_idx],
             X_arr[test_idx],
             y_arr[test_idx],
+            train_idx,
             test_idx,
             selector_factory,
             param_grid,
@@ -964,13 +976,33 @@ def run_repeated_nested_cv(
             "outer_accuracy": item["accuracy"],
             "mean_absolute_correlation": item["mean_absolute_correlation"],
             "runtime_seconds": item["runtime_seconds"],
+            "outer_train_indices": np.asarray(item["outer_train_indices"], dtype=int).tolist(),
             "outer_test_indices": np.asarray(item["outer_test_indices"], dtype=int).tolist(),
             "true_labels": np.asarray(item["true_labels"]).tolist(),
             "predicted_labels": np.asarray(item["predicted_labels"]).tolist(),
+            "outer_train_sample_ids": (
+                [str(sample_ids[int(index)]) for index in item["outer_train_indices"]]
+                if sample_ids is not None else None
+            ),
+            "outer_test_sample_ids": (
+                [str(sample_ids[int(index)]) for index in item["outer_test_indices"]]
+                if sample_ids is not None else None
+            ),
+            "prediction_records": [
+                {
+                    "sample_id": str(sample_ids[int(index)]) if sample_ids is not None else str(int(index)),
+                    "true_label": str(true_label),
+                    "predicted_label": str(predicted_label),
+                }
+                for index, true_label, predicted_label in zip(
+                    item["outer_test_indices"], item["true_labels"], item["predicted_labels"]
+                )
+            ],
             "selector_diagnostics": item.get("selector_diagnostics", {}),
         }
         if H is not None:
             c1, c2, c3 = pathway_hit_coverage(H, selected)
+            _, _, _, unannotated = pathway_coverage_metrics(H, selected)
             top1, top5 = top_pathway_concentration(H, selected)
             lambda_c = float(item["best_params"].get("selector__lambda_c", 0.0))
             coverage_dominant = 0
@@ -991,6 +1023,7 @@ def run_repeated_nested_cv(
                     "c1": c1,
                     "c2": c2,
                     "c3": c3,
+                    "selected_feature_kegg_annotation_rate": 1.0 - unannotated,
                     "top_one_concentration": top1,
                     "top_five_concentration": top5,
                     "coverage_dominant_step_rate": (
@@ -1054,6 +1087,13 @@ def run_repeated_nested_cv(
         "mean_runtime_seconds": _mean_or_none(fold_runtime_seconds),
         "mean_unique_pathways": _mean_or_none(fold_unique_pathways),
         "mean_pathway_coverage": _mean_or_none(fold_pathway_coverage),
+        "mean_selected_feature_kegg_annotation_rate": _mean_or_none(
+            [
+                record["selected_feature_kegg_annotation_rate"]
+                for record in fold_records
+                if "selected_feature_kegg_annotation_rate" in record
+            ]
+        ),
         "mean_weighted_pathway_coverage": _mean_or_none(fold_weighted_pathway_coverage),
         "mean_unannotated_gene_proportion": _mean_or_none(fold_unannotated_gene_proportion),
         "fold_accuracy": np.asarray(accuracies, dtype=float),
