@@ -14,6 +14,7 @@ sys.path.extend([str(PROJECT_ROOT / "src"), str(PROJECT_ROOT / "examples")])
 
 from agentfs.baseline_selectors import FoldLocalVarianceScreen
 from agentfs.evaluation import run_repeated_nested_cv
+from agentfs.statistics import bootstrap_mean_ci
 from agentfs.hypergraph_centrality import HypergraphPropagationSelector
 from run_bhumika_baseline_suite import build_entrez_incidence, load_dataset
 from run_month4_benchmark import build_kegg_incidence, KEGG_SNAPSHOT_PATH
@@ -35,7 +36,7 @@ def main():
             "fold_local_variance_screen": "top 1000 by training-fold variance when input p > 1000",
             "bootstrap_ci": "percentile bootstrap over repeated outer splits; descriptive due overlap",
             "dataset_ids": "GPL80 probes for Golub; Entrez gene IDs in the two CuMiDa matrices",
-            "feature_universe_note": "The current load_dataset('golub') source is the 1,000-feature processed matrix; this sweep is distinct from the all-7,129-probe Golub benchmark.",
+            "feature_universe_note": "Golub uses all 7,129 original Hu6800 probes; CuMiDa uses training-fold-only top-variance screening to 1,000 candidates.",
         },
         "kegg_snapshot": {
             "path": str(KEGG_SNAPSHOT_PATH.relative_to(PROJECT_ROOT)),
@@ -64,27 +65,29 @@ def main():
                     X, y, factory, {"classifier__C": [1.0]},
                     n_splits=5, n_repeats=3, inner_splits=3,
                     random_state=42, feature_ids=feature_ids,
-                    pathway_incidence=H,
+                    H=H,
+                    sample_ids=metadata["sample_ids"],
+                    n_jobs=1,
                 )
                 configurations.append({
                     "k": k,
                     "propagation_weight": weight,
                     "mean_accuracy": result["mean_accuracy"],
-                    "accuracy_bootstrap_ci": result["accuracy_bootstrap_ci"],
+                    "accuracy_bootstrap_ci": bootstrap_mean_ci(result["fold_accuracy"]),
                     "mean_balanced_accuracy": result["mean_balanced_accuracy"],
-                    "balanced_accuracy_bootstrap_ci": result["balanced_accuracy_bootstrap_ci"],
+                    "balanced_accuracy_bootstrap_ci": bootstrap_mean_ci(result["fold_balanced_accuracy"]),
                     "mean_macro_f1": result["mean_macro_f1"],
-                    "macro_f1_bootstrap_ci": result["macro_f1_bootstrap_ci"],
+                    "macro_f1_bootstrap_ci": bootstrap_mean_ci(result["fold_macro_f1"]),
                     "feature_reduction_ratio": float(1 - k / X.shape[1]),
                     "kuncheva_stability": result["kuncheva_stability"],
                     "nogueira_stability": result["nogueira_stability"],
-                    "mean_selected_feature_redundancy": result["mean_selected_feature_redundancy"],
-                    "mean_selected_pathway_coverage": result["mean_selected_pathway_coverage"],
+                    "mean_selected_feature_redundancy": result["mean_absolute_correlation"],
+                    "mean_selected_pathway_coverage": result["mean_pathway_coverage"],
                     "mean_split_wall_clock_seconds": float(np.mean(
-                        [fold["elapsed_seconds"] for fold in result["fold_metrics"]]
+                        [fold["runtime_seconds"] for fold in result["fold_records"]]
                     )),
-                    "total_wall_clock_seconds": result["total_elapsed_seconds"],
-                    "fold_metrics": result["fold_metrics"],
+                    "total_wall_clock_seconds": float(np.sum(result["fold_runtime_seconds"])),
+                    "fold_metrics": result["fold_records"],
                 })
         report["datasets"][dataset] = {
             "n_samples": int(X.shape[0]),
