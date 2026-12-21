@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "dataset_id": "GSE37250",
+  "modality": "microarray",
+  "organism": "Homo sapiens",
+  "platform_id": "GPL10558",
+  "expression_type": "processed_microarray_expression",
+  "orientation": "samples_by_features",
+  "expression_file": "expression.tsv.gz",
+  "labels_file": "labels.csv",
+  "sample_metadata_file": "sample_metadata.csv",
+  "sample_id_column": "sample_id",
+  "labels_id_column": "sample_id",
+  "label_column": "label",
+  "preprocessing": {
+    "performed_by_source": [
+      "The data were normalised using Genome Studio, with background subtracted and quantile normalised."
+    ],
+    "additional_transformations_applied": []
+  },
+  "source": {
+    "geo_source_url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE37nnn/GSE37250/matrix/GSE37250_series_matrix.txt.gz",
+    "geo_series_matrix": "data/raw/GSE37250_series_matrix.txt.gz",
+    "geo_series_matrix_sha256": "1920710b719d9f4e28b658538239c3a2721fac77815b2c292c2c5866da64f243",
+    "label_characteristic": "disease state",
+    "label_map": {
+      "active tuberculosis": "active_tb",
+      "latent TB infection": "latent_tb"
+    }
+  },
+  "validation_summary": {
+    "platform_id": "GPL10558",
+    "label_characteristic": "disease state",
+    "label_map": {
+      "active tuberculosis": "active_tb",
+      "latent TB infection": "latent_tb"
+    },
+    "excluded_samples": 175,
+    "source_processing": [
+      "The data were normalised using Genome Studio, with background subtracted and quantile normalised."
+    ],
+    "sample_count": 362,
+    "feature_count": 47323,
+    "class_counts": {
+      "active_tb": 195,
+      "latent_tb": 167
+    },
+    "value_min": -72.59169,
+    "value_max": 57967.29,
+    "non_finite_count": 0,
+    "orientation": "samples_by_features",
+    "sample_metadata_columns": [
+      "HIV status",
+      "geographical region"
+    ]
+  }
+}

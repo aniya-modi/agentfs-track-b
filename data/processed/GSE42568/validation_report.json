@@ -1,0 +1,87 @@
+{
+  "dataset_id": "GSE42568",
+  "status": "valid",
+  "input": {
+    "dataset_id": "GSE42568",
+    "modality": "microarray",
+    "organism": "Homo sapiens",
+    "platform": "GPL570",
+    "expression_scale": "processed_microarray_expression",
+    "preprocessing_description": "All microarray data were called using the GC robust multichip average method (GC-RMA). R and Bioconductor - GCRMA package.",
+    "orientation": "samples_by_features",
+    "input_format": "TSV",
+    "n_samples": 121,
+    "n_features": 54675,
+    "class_counts": {
+      "normal": 17,
+      "breast_cancer": 104
+    },
+    "class_imbalance_ratio": 6.117647058823529,
+    "sample_id_mode": "joined_by_id",
+    "missing_value_count": 0,
+    "nonfinite_value_count": 0,
+    "minimum_expression_value": 2.312811642,
+    "maximum_expression_value": 16.04690273,
+    "expected_expression_minimum": null,
+    "expected_expression_maximum": null,
+    "constant_feature_count": 96,
+    "near_zero_variance_feature_count": 100,
+    "warnings": [
+      "No dataset-specific expression-value bounds were declared; review the observed range."
+    ]
+  },
+  "annotation": {
+    "platform_id": "GPL570",
+    "title": "Affymetrix Human Genome U133 Plus 2.0 Array",
+    "organism": "Homo sapiens",
+    "source": "NCBI GEO platform annotation",
+    "source_release": "Aug 09 2016; exact file content identified by run-time SHA-256",
+    "source_url": "https://ftp.ncbi.nlm.nih.gov/geo/platforms/GPL5nnn/GPL570/annot/GPL570.annot.gz",
+    "sha256": "d7cd44352127b1e34f3a720ebea86093ef255a38f1612a85a2962b71bde8f394",
+    "coverage": {
+      "total_features": 54675,
+      "mapped_features": 45118,
+      "unmapped_features": 9557,
+      "ambiguous_features": 2214,
+      "coverage_fraction": 0.8252034750800183
+    },
+    "unmapped_feature_ids_sample": [
+      "1552563_a_at",
+      "1552829_at",
+      "1552867_at",
+      "1552961_at",
+      "1552974_at",
+      "1552975_x_at",
+      "1553069_at",
+      "1553083_at",
+      "1553275_s_at",
+      "1553354_a_at",
+      "1553355_at",
+      "1553356_at",
+      "1553372_at",
+      "1553398_at",
+      "1553439_at",
+      "1553456_at",
+      "1553462_at",
+      "1553475_at",
+      "1553498_at",
+      "1553546_at",
+      "1553547_at",
+      "1553881_at",
+      "1553905_at",
+      "1554007_at",
+      "1554043_a_at"
+    ]
+  },
+  "pathway_incidence": {
+    "shape": [
+      54675,
+      373
+    ],
+    "memberships": 99183,
+    "snapshot_hashes": {
+      "link_pathway_hsa.tsv": "3ec243e3a189a81e20fd5034c53de1555dcd80094211938639a56e0e3de97a05",
+      "list_hsa.tsv": "ec3c5896ed611b526b681d40a95ac593b802954574a36e357bf1827e70db94e3"
+    }
+  }
+}

@@ -32,23 +32,36 @@ sample labels are not loaded or sent to NCBI/KEGG.
 ## Second platform: GPL570
 
 The registry includes GPL570, the Affymetrix Human Genome U133 Plus 2.0 Array,
-with its source column names (`ID`, `Gene Symbol`) and official NCBI GEO
-annotation URL. If the full annotation file is not already cached, request it
-explicitly with `--download-annotation`. The loader supports GEO's gzip file
-and leading comment metadata, and reports a SHA-256 checksum for reproducible
-runs.
+with its source column names (`ID`, `Gene symbol`) and official NCBI GEO
+annotation URL. The full NCBI file is currently cached here as
+`GPL570.annot.gz` (annotation date Aug 09 2016); if it is removed, request it
+with `--download-annotation`. The loader skips GEO's annotation metadata
+preamble and reports a SHA-256 checksum for reproducible runs.
 
-`fixtures/gpl570_annotation_sample.tsv` contains five probe-to-symbol rows
-visible in NCBI GEO's GSE18370 data table. That Series is explicitly assigned
-to GPL570 on its GEO record. The fixture checks platform-specific column
-handling and coverage reporting; it is **not** a substitute for the complete
-GPL570 annotation. The full file is obtained from the official platform source
-above. Source: [NCBI GEO GSE18370](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE18370)
+`fixtures/gpl570_annotation_sample.tsv` is a small schema test based on rows
+visible in NCBI GEO's GSE18370 data table. The full official annotation was
+then loaded against GSE42568, a 121-sample GPL570 Series Matrix, and its
+coverage and pathway incidence are recorded in the validation report. Source:
+[NCBI GEO GSE18370](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE18370),
+[NCBI GEO GSE42568](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE42568),
 and [NCBI GEO GPL570](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GPL570).
 
-After obtaining a labeled expression table with the original GPL570 probe IDs,
-run the local workflow with `--platform GPL570 --download-annotation` and the
-appropriate label/sample-ID options. Confirm that the reported platform title,
-annotation checksum, and mapping coverage are plausible before interpreting
-Bio-RAG or pathway results. The downloader only supplies the annotation; it
-does not download or preprocess an expression dataset.
+When the cached file is absent, the CLI can retrieve it with
+`--platform GPL570 --download-annotation`. This downloads the annotation only;
+it does not obtain or preprocess an expression dataset.
+
+## Second additional platform: GPL10558
+
+GPL10558 is the Illumina HumanHT-12 V4.0 expression beadchip. Its registry
+entry uses NCBI GEO's `ID` and `Gene symbol` columns and the official platform
+annotation file. The full annotation is cached as `GPL10558.annot.gz`, with
+the downloaded file checksum recorded in each validation report.
+
+The annotation was validated against GSE37250 (Active Tuberculosis versus
+Latent TB infection): 31,266 of 47,323 retained probe IDs mapped to gene
+symbols, 16,057 were unmapped, and 13 had ambiguous mappings. The KEGG snapshot
+provided 65,235 probe-pathway memberships across 373 pathways. This establishes
+input and annotation compatibility for this dataset; it does not yet establish
+predictive generalization to a held-out site or other Illumina datasets.
+Sources: [NCBI GEO GSE37250](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE37250)
+and [NCBI GEO GPL10558](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GPL10558).

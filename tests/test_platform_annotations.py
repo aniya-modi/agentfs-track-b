@@ -26,8 +26,8 @@ def test_gpl570_registry_uses_its_own_platform_columns_and_identity():
     assert spec.platform_id == "GPL570"
     assert "U133 Plus 2.0" in spec.title
     assert spec.probe_column == "ID"
-    assert spec.gene_symbol_column == "Gene Symbol"
-    assert "SHA-256" in spec.source_release
+    assert spec.gene_symbol_column == "Gene symbol"
+    assert "2016" in spec.source_release
     assert spec.source_url.endswith("GPL570/annot/GPL570.annot.gz")
     assert mapping["1007_s_at"] == ["DDR1"]
     assert mapping["1552263_at"] == ["MAPK1"]
@@ -56,13 +56,14 @@ def test_unknown_platform_requires_reviewed_registry_entry():
 def test_ncbi_gzip_annotation_skips_comment_preamble(tmp_path):
     annotation_path = tmp_path / "GPL570.annot.gz"
     with gzip.open(annotation_path, "wt", encoding="utf-8") as stream:
-        stream.write("# Platform = GPL570\n# Title = Human Genome U133 Plus 2.0\n")
-        stream.write("ID\tGene Symbol\n1007_s_at\tDDR1\n")
+        stream.write("^Annotation\n!Annotation_date = Aug 09 2016\n")
+        stream.write("#ID = ID from Platform data table\n!platform_table_begin\n")
+        stream.write("ID\tGene symbol\n1007_s_at\tDDR1\n")
 
     mapping = load_probe_annotation(
         annotation_path,
         probe_column="ID",
-        gene_symbol_column="Gene Symbol",
+        gene_symbol_column="Gene symbol",
     )
 
     assert mapping == {"1007_s_at": ["DDR1"]}
@@ -89,7 +90,7 @@ def test_gpl570_probe_ids_reach_pathway_incidence(monkeypatch, tmp_path):
         annotation_path=GPL570_FIXTURE,
         cache_dir=tmp_path,
         probe_column="ID",
-        gene_symbol_column="Gene Symbol",
+        gene_symbol_column="Gene symbol",
     )
 
     assert incidence.shape == (5, 2)

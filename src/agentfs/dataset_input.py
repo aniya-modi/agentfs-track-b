@@ -33,6 +33,10 @@ class DatasetInputReport:
     sample_id_mode: str
     missing_value_count: int
     nonfinite_value_count: int
+    minimum_expression_value: float
+    maximum_expression_value: float
+    expected_expression_minimum: float | None
+    expected_expression_maximum: float | None
     constant_feature_count: int
     near_zero_variance_feature_count: int
     warnings: tuple[str, ...]
@@ -92,6 +96,8 @@ def load_expression_dataset(
     platform: str | None = None,
     expression_scale: str | None = None,
     preprocessing_description: str | None = None,
+    expected_expression_minimum: float | None = None,
+    expected_expression_maximum: float | None = None,
     near_zero_variance_threshold: float = 1e-8,
     outer_splits: int = 3,
     inner_splits: int = 2,
@@ -117,6 +123,18 @@ def load_expression_dataset(
         raise ValueError("outer_splits and inner_splits must both be at least 2.")
     if not np.isfinite(near_zero_variance_threshold) or near_zero_variance_threshold < 0:
         raise ValueError("near_zero_variance_threshold must be finite and non-negative.")
+    for bound_name, bound in (
+        ("expected_expression_minimum", expected_expression_minimum),
+        ("expected_expression_maximum", expected_expression_maximum),
+    ):
+        if bound is not None and not np.isfinite(bound):
+            raise ValueError(f"{bound_name} must be finite when supplied.")
+    if (
+        expected_expression_minimum is not None
+        and expected_expression_maximum is not None
+        and expected_expression_minimum > expected_expression_maximum
+    ):
+        raise ValueError("expected_expression_minimum cannot exceed expected_expression_maximum.")
 
     frame = _read_table(expression_file)
     if labels_path is None:
@@ -222,6 +240,24 @@ def load_expression_dataset(
         raise ValueError(
             f"Expression matrix contains {nonfinite_count} infinite or non-finite values."
         )
+    minimum_expression_value = float(values.min())
+    maximum_expression_value = float(values.max())
+    if (
+        expected_expression_minimum is not None
+        and minimum_expression_value < expected_expression_minimum
+    ):
+        raise ValueError(
+            f"Expression minimum {minimum_expression_value:g} is below the declared lower bound "
+            f"{expected_expression_minimum:g}."
+        )
+    if (
+        expected_expression_maximum is not None
+        and maximum_expression_value > expected_expression_maximum
+    ):
+        raise ValueError(
+            f"Expression maximum {maximum_expression_value:g} is above the declared upper bound "
+            f"{expected_expression_maximum:g}."
+        )
     if labels.isna().any():
         raise ValueError(f"Target column {label_column!r} contains missing labels.")
     if labels.nunique(dropna=True) < 2:
@@ -255,6 +291,10 @@ def load_expression_dataset(
         warnings_list.append(
             "Preprocessing history was not declared; values were validated but not transformed."
         )
+    if expected_expression_minimum is None and expected_expression_maximum is None:
+        warnings_list.append(
+            "No dataset-specific expression-value bounds were declared; review the observed range."
+        )
     smallest_class = int(class_counts.min())
     largest_class = int(class_counts.max())
     report = DatasetInputReport(
@@ -273,6 +313,10 @@ def load_expression_dataset(
         sample_id_mode=sample_id_mode,
         missing_value_count=missing_count,
         nonfinite_value_count=nonfinite_count,
+        minimum_expression_value=minimum_expression_value,
+        maximum_expression_value=maximum_expression_value,
+        expected_expression_minimum=expected_expression_minimum,
+        expected_expression_maximum=expected_expression_maximum,
         constant_feature_count=constant_features,
         near_zero_variance_feature_count=near_zero_variance_features,
         warnings=tuple(warnings_list),

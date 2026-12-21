@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "dataset_id": "GSE42568",
+  "modality": "microarray",
+  "organism": "Homo sapiens",
+  "platform_id": "GPL570",
+  "expression_type": "processed_microarray_expression",
+  "orientation": "samples_by_features",
+  "expression_file": "expression.tsv.gz",
+  "labels_file": "labels.csv",
+  "sample_id_column": "sample_id",
+  "labels_id_column": "sample_id",
+  "label_column": "label",
+  "preprocessing": {
+    "performed_by_source": [
+      "All microarray data were called using the GC robust multichip average method (GC-RMA). R and Bioconductor - GCRMA package."
+    ],
+    "additional_transformations_applied": []
+  },
+  "source": {
+    "geo_source_url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE42nnn/GSE42568/matrix/GSE42568_series_matrix.txt.gz",
+    "geo_series_matrix": "data/raw/GSE42568_series_matrix.txt.gz",
+    "geo_series_matrix_sha256": "43b93f72f1d81838dcd2a5b6ccc3bc1875e46230dad0d7346236773a99e32b76",
+    "label_characteristic": "tissue",
+    "label_map": {
+      "normal breast": "normal",
+      "breast cancer": "breast_cancer"
+    }
+  },
+  "validation_summary": {
+    "platform_id": "GPL570",
+    "label_characteristic": "tissue",
+    "label_map": {
+      "normal breast": "normal",
+      "breast cancer": "breast_cancer"
+    },
+    "excluded_samples": 0,
+    "source_processing": [
+      "All microarray data were called using the GC robust multichip average method (GC-RMA). R and Bioconductor - GCRMA package."
+    ],
+    "sample_count": 121,
+    "feature_count": 54675,
+    "class_counts": {
+      "normal": 17,
+      "breast_cancer": 104
+    },
+    "value_min": 2.312811642,
+    "value_max": 16.04690273,
+    "non_finite_count": 0,
+    "orientation": "samples_by_features"
+  }
+}

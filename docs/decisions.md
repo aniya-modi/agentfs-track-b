@@ -7,6 +7,45 @@ below are exploratory and apply to the stated dataset and validation setup.
 
 ## Dataset and identifiers
 
+### Preserve sample covariates and account for study sites
+
+- **Decision:** Keep selected GEO sample characteristics in a separate table
+  keyed by sample ID. For GSE37250, retain HIV status and geographical region
+  when forming the active-TB versus latent-TB subset.
+- **Why:** HIV status and site can affect measured expression and can be
+  distributed differently across outcome classes. Preserving them makes later
+  stratified or site-aware evaluation possible without sending sample data to
+  the LLM agents or biological lookup services.
+- **Evidence:** The prepared GSE37250 subset contains 195 active-TB and 167
+  latent-TB samples. HIV status is nearly balanced within labels (active: 97
+  negative/98 positive; latent: 83/84). Region is less balanced (active: 102
+  Malawi/93 South Africa; latent: 71/96).
+- **Status and limit:** Implemented in the GEO converter as an optional
+  `sample_metadata.csv`, joined by sample ID. GSE37250 has only two study
+  regions, so ordinary repeated random CV does not establish transfer to a
+  held-out region. No prediction result is claimed for this cohort yet.
+
+### Add GPL10558 and GSE37250 as a second-platform input validation
+
+- **Decision:** Register the official NCBI GEO GPL10558 annotation and convert
+  GSE37250 into the canonical sample-by-feature matrix and separate labels.
+  For the initial two-class input, explicitly map active tuberculosis and
+  latent TB infection and exclude the 175 other-disease samples.
+- **Why:** This adds an Illumina platform and infectious-disease cohort to the
+  Affymetrix examples, exercising the annotation registry on a different
+  platform and disease group.
+- **Input evidence:** The resulting subset has 362 samples and 47,323 probe
+  features. GEO reports GenomeStudio processing with background subtraction
+  and quantile normalization; no additional transformation was applied.
+- **Mapping evidence:** 31,266/47,323 probes mapped to symbols (66.1%); 16,057
+  were unmapped and 13 ambiguous. The current KEGG snapshot produced an
+  incidence matrix of 47,323 features × 373 pathways with 65,235 memberships.
+- **Status and limit:** Input parsing, ID-joined labels, platform mapping, and
+  pathway-incidence validation passed. The cohort includes Malawi and South
+  Africa sites; report site-aware limitations before any predictive evaluation.
+  GPL10558 support is validated for this dataset, not yet a claim of universal
+  support for all Illumina arrays.
+
 ### Resolve microarray annotations through a platform registry
 
 - **Decision:** Store platform accession, array title, organism, source URL,
@@ -17,14 +56,14 @@ below are exploratory and apply to the stated dataset and validation setup.
   user's assumed platform is not enough to safely select a gene mapping.
 - **What helped:** The shared loader now accepts compressed GEO annotation
   tables with comment preambles. GPL80 remains the Golub mapping; GPL570 has
-  its own U133 Plus 2.0 schema (`ID` / `Gene Symbol`). Unknown accessions fail
+  its own U133 Plus 2.0 schema (`ID` / `Gene symbol`). Unknown accessions fail
   with a request for a reviewed registry entry.
-- **Validation:** A five-row GPL570 sample taken from the NCBI GEO GSE18370
-  table checks source-specific column handling, probe resolution, unmapped
-  counts, ambiguity counts, and checksum reporting.
-- **Limit:** This validates annotation loading and coverage logic only. The
-  full GPL570 annotation download and a full independent GPL570 dataset run
-  remain outstanding; do not call GPL570 end-to-end validated yet.
+- **Validation:** A five-row GPL570 sample from NCBI GEO GSE18370 checks the
+  source schema. The full GPL570 annotation was then parsed and checked against
+  GSE42568, including exact-ID coverage and KEGG pathway incidence.
+- **Limit:** GSE42568 is one cohort with imbalanced labels. Its nested-CV
+  results do not establish external-cohort or clinical performance, and the
+  agent graph was not run on it.
 
 ### Use the Golub leukemia data for the current binary experiment
 
@@ -47,6 +86,29 @@ below are exploratory and apply to the stated dataset and validation setup.
 - **Status:** Implemented for the Golub Hu6800/GPL80 data. Its annotation is
   stored at `data/annotation/gpl80_probe_to_gene_symbol.tsv`. Colon `att_n`
   feature labels are source positions, not verified gene IDs.
+
+### Use GSE42568 as the first full GPL570 validation dataset
+
+- **Decision:** Convert GSE42568's GEO Series Matrix into the canonical
+  sample-by-feature matrix and a separate sample-ID-joined label file. Keep
+  the platform's probe IDs and use the full GPL570 annotation.
+- **Why:** It adds a real, independent breast-tissue cohort while exercising
+  the GPL570 registry on a second platform relative to the Golub GPL80 data.
+- **Input evidence:** GEO provides 121 samples on GPL570: 104 breast cancer
+  and 17 normal breast samples. The matrix declares GC-RMA processing. The
+  converter verifies platform accession, aligns sample IDs, preserves 54,675
+  probe IDs, and applies no additional expression transform.
+- **Mapping evidence:** 45,118/54,675 probes mapped (82.5%), 9,557 were
+  unmapped, and 2,214 had multiple gene-symbol candidates. KEGG incidence
+  contained 373 pathways and 99,183 probe-pathway memberships.
+- **Exploratory selector results:** With 5-fold outer CV repeated 3 times and
+  2-fold inner CV, hypergraph centrality had accuracy 0.9671, balanced accuracy
+  0.9118, macro-F1 0.9254, and Jaccard stability 0.6186. mRMR had 0.9699,
+  0.9135, 0.9298, and 0.5530; LASSO had 0.9728, 0.9083, 0.9324, and 0.2753.
+- **Limit:** The class ratio is 104:17 and these are one-cohort nested-CV
+  estimates, not an external test cohort. Do not compare the accuracy directly
+  with Golub's ALL-versus-AML scores or claim that one selector is superior
+  from these small metric differences. No agent run was performed here.
 
 ## Prediction and evaluation
 

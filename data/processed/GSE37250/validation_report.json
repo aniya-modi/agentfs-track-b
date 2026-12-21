@@ -1,0 +1,87 @@
+{
+  "dataset_id": "GSE37250",
+  "status": "valid",
+  "input": {
+    "dataset_id": "GSE37250",
+    "modality": "microarray",
+    "organism": "Homo sapiens",
+    "platform": "GPL10558",
+    "expression_scale": "processed_microarray_expression",
+    "preprocessing_description": "The data were normalised using Genome Studio, with background subtracted and quantile normalised.",
+    "orientation": "samples_by_features",
+    "input_format": "TSV",
+    "n_samples": 362,
+    "n_features": 47323,
+    "class_counts": {
+      "active_tb": 195,
+      "latent_tb": 167
+    },
+    "class_imbalance_ratio": 1.1676646706586826,
+    "sample_id_mode": "joined_by_id",
+    "missing_value_count": 0,
+    "nonfinite_value_count": 0,
+    "minimum_expression_value": -72.59169,
+    "maximum_expression_value": 57967.29,
+    "expected_expression_minimum": null,
+    "expected_expression_maximum": null,
+    "constant_feature_count": 0,
+    "near_zero_variance_feature_count": 0,
+    "warnings": [
+      "No dataset-specific expression-value bounds were declared; review the observed range."
+    ]
+  },
+  "annotation": {
+    "platform_id": "GPL10558",
+    "title": "Illumina HumanHT-12 V4.0 expression beadchip",
+    "organism": "Homo sapiens",
+    "source": "NCBI GEO platform annotation",
+    "source_release": "Aug 09 2016; exact file content identified by run-time SHA-256",
+    "source_url": "https://ftp.ncbi.nlm.nih.gov/geo/platforms/GPL10nnn/GPL10558/annot/GPL10558.annot.gz",
+    "sha256": "c914fdbe1130906ce3b9c97f5a75280591c89c617c168fb687c641f683e76b45",
+    "coverage": {
+      "total_features": 47323,
+      "mapped_features": 31266,
+      "unmapped_features": 16057,
+      "ambiguous_features": 13,
+      "coverage_fraction": 0.6606935316864949
+    },
+    "unmapped_feature_ids_sample": [
+      "ILMN_1651199",
+      "ILMN_1651221",
+      "ILMN_1651230",
+      "ILMN_1651236",
+      "ILMN_1651249",
+      "ILMN_1651253",
+      "ILMN_1651259",
+      "ILMN_1651279",
+      "ILMN_1651281",
+      "ILMN_1651288",
+      "ILMN_1651292",
+      "ILMN_1651296",
+      "ILMN_1651310",
+      "ILMN_1651325",
+      "ILMN_1651328",
+      "ILMN_1651329",
+      "ILMN_1651330",
+      "ILMN_1651351",
+      "ILMN_1651369",
+      "ILMN_1651380",
+      "ILMN_1651388",
+      "ILMN_1651395",
+      "ILMN_1651396",
+      "ILMN_1651403",
+      "ILMN_1651408"
+    ]
+  },
+  "pathway_incidence": {
+    "shape": [
+      47323,
+      373
+    ],
+    "memberships": 65235,
+    "snapshot_hashes": {
+      "link_pathway_hsa.tsv": "3ec243e3a189a81e20fd5034c53de1555dcd80094211938639a56e0e3de97a05",
+      "list_hsa.tsv": "ec3c5896ed611b526b681d40a95ac593b802954574a36e357bf1827e70db94e3"
+    }
+  }
+}

@@ -61,6 +61,49 @@ def test_load_tsv_and_join_separate_labels_by_sample_id(tmp_path):
     assert report.sample_id_mode == "joined_by_id"
 
 
+def test_expression_range_is_reported_and_declared_bounds_are_enforced(tmp_path):
+    expression_path = tmp_path / "expression.csv"
+    labels_path = tmp_path / "labels.csv"
+    pd.DataFrame({
+        "sample": [f"s{i}" for i in range(8)],
+        "probe_a": list(range(8)),
+        "probe_b": [10 - i for i in range(8)],
+    }).to_csv(expression_path, index=False)
+    pd.DataFrame({
+        "sample": [f"s{i}" for i in range(8)],
+        "label": ["A"] * 4 + ["B"] * 4,
+    }).to_csv(labels_path, index=False)
+
+    _, _, report = load_expression_dataset(
+        expression_path,
+        label_column="label",
+        sample_id_column="sample",
+        labels_path=labels_path,
+        labels_id_column="sample",
+        expected_expression_minimum=0,
+        expected_expression_maximum=10,
+        outer_splits=2,
+        inner_splits=2,
+    )
+
+    assert report.minimum_expression_value == 0
+    assert report.maximum_expression_value == 10
+    assert report.expected_expression_minimum == 0
+    assert report.expected_expression_maximum == 10
+
+    with pytest.raises(ValueError, match="below the declared lower bound"):
+        load_expression_dataset(
+            expression_path,
+            label_column="label",
+            sample_id_column="sample",
+            labels_path=labels_path,
+            labels_id_column="sample",
+            expected_expression_minimum=1,
+            outer_splits=2,
+            inner_splits=2,
+        )
+
+
 @pytest.mark.parametrize(
     ("table", "message"),
     [

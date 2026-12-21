@@ -53,13 +53,13 @@ def load_probe_annotation(
     mapping: dict[str, list[str]] = {}
     opener = gzip.open if annotation_path.suffix.lower() == ".gz" else open
     with opener(annotation_path, "rt", encoding="utf-8-sig", newline="") as stream:
-        # NCBI GEO platform annotations may have comment metadata before the
-        # tabular header. Strip only that leading preamble; leave row content
-        # untouched so quoted annotation values keep normal CSV semantics.
+        # NCBI GEO annotation files have metadata markers before the table
+        # header (for example, !platform_table_begin). Skip that preamble but
+        # leave tabular content untouched for normal CSV parsing.
         while True:
             position = stream.tell()
             line = stream.readline()
-            if not line or not line.startswith("#"):
+            if not line or not line.startswith(("#", "!", "^")):
                 stream.seek(position)
                 break
         reader = csv.DictReader(stream, delimiter=delimiter)

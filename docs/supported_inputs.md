@@ -67,18 +67,23 @@ preprocessing must also stay inside the training fold during cross-validation.
 | Dataset/input | Current status | Biological context status |
 | --- | --- | --- |
 | Golub Hu6800, 72 samples, 7,129 features, GPL80 | Implemented reference/demo input; compressed CSV with target column; legacy row-order sample alignment is reported | GPL80 probe-to-symbol annotation and KEGG pathway snapshot are present |
-| GPL570 annotation adapter | Registry entry and source-specific parser implemented; mapping behavior checked against a five-row NCBI GEO sample | Full official annotation is downloadable and cached on request; a full independent GPL570 dataset has not yet been run end to end |
+| GSE42568 breast cancer vs normal, GPL570, 121 samples × 54,675 probes | Converted from the GEO Series Matrix to sample-by-feature TSV plus ID-joined labels; input validation and 3 × 5 nested-CV selector run completed | Full GPL570 annotation loaded; 45,118 probes mapped, 9,557 unmapped, 2,214 ambiguous; KEGG incidence has 373 pathways and 99,183 memberships |
+| GSE37250 active TB vs latent TB, GPL10558, 362 samples × 47,323 probes | Converted from GEO with ID-joined labels; 175 other-disease samples explicitly excluded; HIV status and geographical region retained separately; input validation completed | Full GPL10558 annotation loaded; 31,266 probes mapped (66.1%), 16,057 unmapped, 13 ambiguous; KEGG incidence has 373 pathways and 65,235 memberships |
 | Other labeled numeric CSV/TSV with real feature IDs | Loader accepts target-in-table or separate labels joined by IDs; CLI input path is implemented. Independent datasets are not yet fully validated end to end. | Requires a user-supplied matching annotation and explicit platform accession; otherwise Bio-RAG and hypergraph selection are unavailable |
 | Colon `.mat` export with `att_1`…`att_n` source-position names | Exploratory numeric data only; those names are not verified probe or gene IDs | No platform lookup or pathway interpretation until authentic feature IDs and matching annotation are obtained |
-| Other microarray platforms | Registry rejects unregistered accessions. GPL570 has a source-bound adapter and sample-level mapping check, but no full independent dataset benchmark yet. | Select a dataset whose GEO platform matches the accession; record exact-ID coverage and annotation checksum before pathway use |
+| Other unregistered platforms | Not yet registered or validated | Add a source- and schema-reviewed annotation entry, then validate it on a real matrix |
 | RNA-seq counts, images, clinical text, or unlabeled data | Not supported by the current workflow | Not applicable |
 
 This table describes input loading and current biological-context capability.
 The registry verifies that a declared platform has a reviewed annotation
 source and schema; it cannot infer the actual array platform from arbitrary
 expression columns. Confirm the dataset's GEO platform accession before using
-the registered mapping. A mapping-parser check does not establish end-to-end
-selector or predictive validation on a second dataset.
+the registered mapping. GSE42568 and GSE37250 have passed input and annotation
+validation on GPL570 and GPL10558, respectively. GSE42568 has an exploratory
+nested-CV selector comparison. GSE37250 has not yet had predictive evaluation;
+its two study sites and uneven disease-by-region counts need to be considered
+before reporting cross-validation scores. Neither cohort establishes clinical
+performance.
 
 ## Validation report requirements
 
@@ -97,9 +102,12 @@ Each run should produce a machine-readable and human-readable report containing:
 
 The implemented report includes dataset and declared platform metadata, table
 format, dimensions, orientation, class counts and imbalance, sample-ID mode,
-missing and non-finite counts, constant and near-zero-variance feature counts,
-and warnings. Invalid missing values, non-numeric values, mismatched label IDs,
-duplicate IDs, or infeasible fold counts stop loading with a specific error.
+observed expression-value range, missing and non-finite counts, constant and
+near-zero-variance feature counts, and warnings. Researchers can declare
+dataset-specific expected minimum and maximum expression values; values outside
+those bounds stop loading. Invalid missing values, non-numeric values,
+mismatched label IDs, duplicate IDs, or infeasible fold counts also stop
+loading with a specific error.
 The platform annotation registry binds supported accessions to reviewed source
 URLs and column schemas; the CLI prints the annotation checksum and exact-ID
 coverage. Dataset/platform identity still comes from verified dataset metadata,
@@ -109,7 +117,11 @@ not from guessing based on probe names.
 
 Support for another platform begins by adding a reviewed registry entry and
 its provenance, validating its annotation schema and mapping coverage, then
-running an independent dataset end to end. GPL570 currently reaches the
-schema-and-mapping stage only. Support for another measurement modality
+running an independent dataset end to end. GPL570 passes input loading,
+annotation, pathway incidence, and an exploratory selector comparison on
+GSE42568. GPL10558 passes input loading, annotation, and pathway incidence on
+GSE37250; predictive evaluation remains pending because the cohort includes
+two sites and the site labels are not equally distributed between classes.
+Support for another measurement modality
 requires a separate input contract and preprocessing design; it must not be
 added by treating its columns as if they were microarray probes.

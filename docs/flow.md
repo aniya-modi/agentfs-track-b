@@ -143,6 +143,36 @@ preprocessing without guessing either.
 
 ## Implemented stages
 
+### GSE37250 validation on a second platform
+
+```text
+NCBI GSE37250 Series Matrix (GPL10558; 537 samples)
+        |
+        +--> disease-state labels: active TB / latent TB / other disease
+        |          |
+        |          +--> map active TB and latent TB to the binary task
+        |          +--> explicitly exclude 175 other-disease samples
+        |
+        +--> preserve HIV status and geographical region by sample ID
+        |
+        v
+Canonical local inputs: 362 samples × 47,323 probes + ID-joined labels
+        |
+        +--> validate input dimensions, labels, values, and GPL10558 identity
+        +--> resolve probes using the registered GPL10558 annotation
+        +--> build KEGG probe-pathway incidence
+```
+
+The source matrix was already GenomeStudio processed, background-subtracted,
+and quantile-normalized; the converter applies no extra expression transform.
+Input validation passed with 195 active-TB and 167 latent-TB samples. The
+annotation resolved 31,266 probes (66.1%); 16,057 were unmapped and 13
+ambiguous. KEGG incidence contains 373 pathways and 65,235 memberships. HIV
+status is balanced across the two labels, while geographical region is less
+balanced. Since the cohort has only two sites, random nested CV alone would
+not establish generalization to a new site. Predictive results are therefore
+pending a site-aware evaluation design.
+
 ### 1. Prepare and identify the datasets
 
 - Golub leukemia is used for the current ALL-versus-AML experiment. Rows are
@@ -459,6 +489,44 @@ Load exact probe-to-symbol mapping; report source checksum and coverage
 GPL80 is locally cached for Golub. GPL570 is registered for Affymetrix Human
 Genome U133 Plus 2.0 and can be downloaded from its official NCBI GEO platform
 annotation URL with `--download-annotation`. A five-probe sample from NCBI
-GEO GSE18370 validates GPL570's `ID` / `Gene Symbol` columns and coverage
-accounting. This is an annotation-loader check, not a full GPL570 dataset
-benchmark; that independent end-to-end validation remains future work.
+GEO GSE18370 tests the source's `ID` / `Gene symbol` columns. Full GPL570
+coverage and pathway incidence have since been validated on GSE42568 below.
+
+### GSE42568 validation flow
+
+```text
+NCBI GSE42568 Series Matrix (GPL570)
+        |
+        v
+Verify GPL570 + extract the named `tissue` sample characteristic
+        |
+        v
+Map normal breast -> normal; breast cancer -> breast_cancer
+        |
+        v
+Write canonical expression.tsv.gz + labels.csv + dataset.json
+        | sample IDs joined explicitly; probe IDs preserved
+        v
+Validate shape, numeric range, labels, duplicates, variance and fold feasibility
+        |
+        v
+Load full GPL570 annotation -> exact-ID coverage -> KEGG incidence
+        |
+        v
+Run hypergraph, mRMR and LASSO with nested CV
+```
+
+The local prepared dataset is under `data/processed/GSE42568/`; its input
+report is `validation_report.md`/`.json` and selector results are
+`selector_validation.json`. It contains 121 samples × 54,675 probes, with 104
+breast cancer and 17 normal samples. Validation found no missing or non-finite
+values, 96 constant features, 100 near-zero-variance features, and a value
+range of 2.3128–16.0469. The data had already received the source's GC-RMA
+processing; the converter applied no additional transform.
+
+The 3-repeat, 5-fold outer nested-CV results are recorded in the JSON file.
+Hypergraph centrality, mRMR, and LASSO produced mean accuracies of 0.9671,
+0.9699, and 0.9728, respectively. Their balanced accuracies were 0.9118,
+0.9135, and 0.9083; Jaccard selection stabilities were 0.6186, 0.5530, and
+0.2753. These are exploratory estimates on this one imbalanced cohort, not
+clinical or external-cohort validation. The LangGraph agent graph was not run.

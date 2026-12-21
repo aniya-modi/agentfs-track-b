@@ -1,0 +1,363 @@
+sample_id,HIV status,geographical region
+GSM914353,HIV negative,Malawi
+GSM914354,HIV negative,Malawi
+GSM914355,HIV negative,Malawi
+GSM914356,HIV negative,Malawi
+GSM914357,HIV negative,Malawi
+GSM914358,HIV negative,Malawi
+GSM914359,HIV negative,Malawi
+GSM914360,HIV negative,Malawi
+GSM914361,HIV negative,Malawi
+GSM914362,HIV negative,Malawi
+GSM914363,HIV negative,Malawi
+GSM914364,HIV negative,Malawi
+GSM914365,HIV negative,Malawi
+GSM914366,HIV negative,Malawi
+GSM914367,HIV negative,Malawi
+GSM914368,HIV negative,Malawi
+GSM914369,HIV negative,Malawi
+GSM914370,HIV negative,Malawi
+GSM914371,HIV negative,Malawi
+GSM914372,HIV negative,Malawi
+GSM914373,HIV negative,Malawi
+GSM914374,HIV negative,Malawi
+GSM914375,HIV negative,Malawi
+GSM914376,HIV negative,Malawi
+GSM914377,HIV negative,Malawi
+GSM914378,HIV negative,Malawi
+GSM914379,HIV negative,Malawi
+GSM914380,HIV negative,Malawi
+GSM914381,HIV negative,Malawi
+GSM914382,HIV negative,Malawi
+GSM914383,HIV negative,Malawi
+GSM914384,HIV negative,Malawi
+GSM914385,HIV negative,Malawi
+GSM914386,HIV negative,Malawi
+GSM914387,HIV negative,Malawi
+GSM914388,HIV negative,Malawi
+GSM914389,HIV negative,Malawi
+GSM914390,HIV negative,Malawi
+GSM914391,HIV negative,Malawi
+GSM914392,HIV negative,Malawi
+GSM914393,HIV negative,Malawi
+GSM914394,HIV negative,Malawi
+GSM914395,HIV negative,Malawi
+GSM914396,HIV negative,Malawi
+GSM914397,HIV negative,Malawi
+GSM914398,HIV negative,Malawi
+GSM914399,HIV negative,Malawi
+GSM914400,HIV negative,Malawi
+GSM914401,HIV negative,Malawi
+GSM914402,HIV negative,Malawi
+GSM914403,HIV negative,Malawi
+GSM914404,HIV negative,South Africa
+GSM914405,HIV negative,South Africa
+GSM914406,HIV negative,South Africa
+GSM914407,HIV negative,South Africa
+GSM914408,HIV negative,South Africa
+GSM914409,HIV negative,South Africa
+GSM914410,HIV negative,South Africa
+GSM914411,HIV negative,South Africa
+GSM914412,HIV negative,South Africa
+GSM914413,HIV negative,South Africa
+GSM914414,HIV negative,South Africa
+GSM914415,HIV negative,South Africa
+GSM914416,HIV negative,South Africa
+GSM914417,HIV negative,South Africa
+GSM914418,HIV negative,South Africa
+GSM914419,HIV negative,South Africa
+GSM914420,HIV negative,South Africa
+GSM914421,HIV negative,South Africa
+GSM914422,HIV negative,South Africa
+GSM914423,HIV negative,South Africa
+GSM914424,HIV negative,South Africa
+GSM914425,HIV negative,South Africa
+GSM914426,HIV negative,South Africa
+GSM914427,HIV negative,South Africa
+GSM914428,HIV negative,South Africa
+GSM914429,HIV negative,South Africa
+GSM914430,HIV negative,South Africa
+GSM914431,HIV negative,South Africa
+GSM914432,HIV negative,South Africa
+GSM914433,HIV negative,South Africa
+GSM914434,HIV negative,South Africa
+GSM914435,HIV negative,South Africa
+GSM914436,HIV negative,South Africa
+GSM914437,HIV negative,South Africa
+GSM914438,HIV negative,South Africa
+GSM914439,HIV negative,South Africa
+GSM914440,HIV negative,South Africa
+GSM914441,HIV negative,South Africa
+GSM914442,HIV negative,South Africa
+GSM914443,HIV negative,South Africa
+GSM914444,HIV negative,South Africa
+GSM914445,HIV negative,South Africa
+GSM914446,HIV negative,South Africa
+GSM914447,HIV negative,South Africa
+GSM914448,HIV negative,South Africa
+GSM914449,HIV negative,South Africa
+GSM914450,HIV positive,Malawi
+GSM914451,HIV positive,Malawi
+GSM914452,HIV positive,Malawi
+GSM914453,HIV positive,Malawi
+GSM914454,HIV positive,Malawi
+GSM914455,HIV positive,Malawi
+GSM914456,HIV positive,Malawi
+GSM914457,HIV positive,Malawi
+GSM914458,HIV positive,Malawi
+GSM914459,HIV positive,Malawi
+GSM914460,HIV positive,Malawi
+GSM914461,HIV positive,Malawi
+GSM914462,HIV positive,Malawi
+GSM914463,HIV positive,Malawi
+GSM914464,HIV positive,Malawi
+GSM914465,HIV positive,Malawi
+GSM914466,HIV positive,Malawi
+GSM914467,HIV positive,Malawi
+GSM914468,HIV positive,Malawi
+GSM914469,HIV positive,Malawi
+GSM914470,HIV positive,Malawi
+GSM914471,HIV positive,Malawi
+GSM914472,HIV positive,Malawi
+GSM914473,HIV positive,Malawi
+GSM914474,HIV positive,Malawi
+GSM914475,HIV positive,Malawi
+GSM914476,HIV positive,Malawi
+GSM914477,HIV positive,Malawi
+GSM914478,HIV positive,Malawi
+GSM914479,HIV positive,Malawi
+GSM914480,HIV positive,Malawi
+GSM914481,HIV positive,Malawi
+GSM914482,HIV positive,Malawi
+GSM914483,HIV positive,Malawi
+GSM914484,HIV positive,Malawi
+GSM914485,HIV positive,Malawi
+GSM914486,HIV positive,Malawi
+GSM914487,HIV positive,Malawi
+GSM914488,HIV positive,Malawi
+GSM914489,HIV positive,Malawi
+GSM914490,HIV positive,Malawi
+GSM914491,HIV positive,Malawi
+GSM914492,HIV positive,Malawi
+GSM914493,HIV positive,Malawi
+GSM914494,HIV positive,Malawi
+GSM914495,HIV positive,Malawi
+GSM914496,HIV positive,Malawi
+GSM914497,HIV positive,Malawi
+GSM914498,HIV positive,Malawi
+GSM914499,HIV positive,Malawi
+GSM914500,HIV positive,Malawi
+GSM914501,HIV positive,South Africa
+GSM914502,HIV positive,South Africa
+GSM914503,HIV positive,South Africa
+GSM914504,HIV positive,South Africa
+GSM914505,HIV positive,South Africa
+GSM914506,HIV positive,South Africa
+GSM914507,HIV positive,South Africa
+GSM914508,HIV positive,South Africa
+GSM914509,HIV positive,South Africa
+GSM914510,HIV positive,South Africa
+GSM914511,HIV positive,South Africa
+GSM914512,HIV positive,South Africa
+GSM914513,HIV positive,South Africa
+GSM914514,HIV positive,South Africa
+GSM914515,HIV positive,South Africa
+GSM914516,HIV positive,South Africa
+GSM914517,HIV positive,South Africa
+GSM914518,HIV positive,South Africa
+GSM914519,HIV positive,South Africa
+GSM914520,HIV positive,South Africa
+GSM914521,HIV positive,South Africa
+GSM914522,HIV positive,South Africa
+GSM914523,HIV positive,South Africa
+GSM914524,HIV positive,South Africa
+GSM914525,HIV positive,South Africa
+GSM914526,HIV positive,South Africa
+GSM914527,HIV positive,South Africa
+GSM914528,HIV positive,South Africa
+GSM914529,HIV positive,South Africa
+GSM914530,HIV positive,South Africa
+GSM914531,HIV positive,South Africa
+GSM914532,HIV positive,South Africa
+GSM914533,HIV positive,South Africa
+GSM914534,HIV positive,South Africa
+GSM914535,HIV positive,South Africa
+GSM914536,HIV positive,South Africa
+GSM914537,HIV positive,South Africa
+GSM914538,HIV positive,South Africa
+GSM914539,HIV positive,South Africa
+GSM914540,HIV positive,South Africa
+GSM914541,HIV positive,South Africa
+GSM914542,HIV positive,South Africa
+GSM914543,HIV positive,South Africa
+GSM914544,HIV positive,South Africa
+GSM914545,HIV positive,South Africa
+GSM914546,HIV positive,South Africa
+GSM914547,HIV positive,South Africa
+GSM914548,HIV negative,Malawi
+GSM914549,HIV negative,Malawi
+GSM914550,HIV negative,Malawi
+GSM914551,HIV negative,Malawi
+GSM914552,HIV negative,Malawi
+GSM914553,HIV negative,Malawi
+GSM914554,HIV negative,Malawi
+GSM914555,HIV negative,Malawi
+GSM914556,HIV negative,Malawi
+GSM914557,HIV negative,Malawi
+GSM914558,HIV negative,Malawi
+GSM914559,HIV negative,Malawi
+GSM914560,HIV negative,Malawi
+GSM914561,HIV negative,Malawi
+GSM914562,HIV negative,Malawi
+GSM914563,HIV negative,Malawi
+GSM914564,HIV negative,Malawi
+GSM914565,HIV negative,Malawi
+GSM914566,HIV negative,Malawi
+GSM914567,HIV negative,Malawi
+GSM914568,HIV negative,Malawi
+GSM914569,HIV negative,Malawi
+GSM914570,HIV negative,Malawi
+GSM914571,HIV negative,Malawi
+GSM914572,HIV negative,Malawi
+GSM914573,HIV negative,Malawi
+GSM914574,HIV negative,Malawi
+GSM914575,HIV negative,Malawi
+GSM914576,HIV negative,Malawi
+GSM914577,HIV negative,Malawi
+GSM914578,HIV negative,Malawi
+GSM914579,HIV negative,Malawi
+GSM914580,HIV negative,Malawi
+GSM914581,HIV negative,Malawi
+GSM914582,HIV negative,Malawi
+GSM914583,HIV negative,South Africa
+GSM914584,HIV negative,South Africa
+GSM914585,HIV negative,South Africa
+GSM914586,HIV negative,South Africa
+GSM914587,HIV negative,South Africa
+GSM914588,HIV negative,South Africa
+GSM914589,HIV negative,South Africa
+GSM914590,HIV negative,South Africa
+GSM914591,HIV negative,South Africa
+GSM914592,HIV negative,South Africa
+GSM914593,HIV negative,South Africa
+GSM914594,HIV negative,South Africa
+GSM914595,HIV negative,South Africa
+GSM914596,HIV negative,South Africa
+GSM914597,HIV negative,South Africa
+GSM914598,HIV negative,South Africa
+GSM914599,HIV negative,South Africa
+GSM914600,HIV negative,South Africa
+GSM914601,HIV negative,South Africa
+GSM914602,HIV negative,South Africa
+GSM914603,HIV negative,South Africa
+GSM914604,HIV negative,South Africa
+GSM914605,HIV negative,South Africa
+GSM914606,HIV negative,South Africa
+GSM914607,HIV negative,South Africa
+GSM914608,HIV negative,South Africa
+GSM914609,HIV negative,South Africa
+GSM914610,HIV negative,South Africa
+GSM914611,HIV negative,South Africa
+GSM914612,HIV negative,South Africa
+GSM914613,HIV negative,South Africa
+GSM914614,HIV negative,South Africa
+GSM914615,HIV negative,South Africa
+GSM914616,HIV negative,South Africa
+GSM914617,HIV negative,South Africa
+GSM914618,HIV negative,South Africa
+GSM914619,HIV negative,South Africa
+GSM914620,HIV negative,South Africa
+GSM914621,HIV negative,South Africa
+GSM914622,HIV negative,South Africa
+GSM914623,HIV negative,South Africa
+GSM914624,HIV negative,South Africa
+GSM914625,HIV negative,South Africa
+GSM914626,HIV negative,South Africa
+GSM914627,HIV negative,South Africa
+GSM914628,HIV negative,South Africa
+GSM914629,HIV negative,South Africa
+GSM914630,HIV negative,South Africa
+GSM914631,HIV positive,Malawi
+GSM914632,HIV positive,Malawi
+GSM914633,HIV positive,Malawi
+GSM914634,HIV positive,Malawi
+GSM914635,HIV positive,Malawi
+GSM914636,HIV positive,Malawi
+GSM914637,HIV positive,Malawi
+GSM914638,HIV positive,Malawi
+GSM914639,HIV positive,Malawi
+GSM914640,HIV positive,Malawi
+GSM914641,HIV positive,Malawi
+GSM914642,HIV positive,Malawi
+GSM914643,HIV positive,Malawi
+GSM914644,HIV positive,Malawi
+GSM914645,HIV positive,Malawi
+GSM914646,HIV positive,Malawi
+GSM914647,HIV positive,Malawi
+GSM914648,HIV positive,Malawi
+GSM914649,HIV positive,Malawi
+GSM914650,HIV positive,Malawi
+GSM914651,HIV positive,Malawi
+GSM914652,HIV positive,Malawi
+GSM914653,HIV positive,Malawi
+GSM914654,HIV positive,Malawi
+GSM914655,HIV positive,Malawi
+GSM914656,HIV positive,Malawi
+GSM914657,HIV positive,Malawi
+GSM914658,HIV positive,Malawi
+GSM914659,HIV positive,Malawi
+GSM914660,HIV positive,Malawi
+GSM914661,HIV positive,Malawi
+GSM914662,HIV positive,Malawi
+GSM914663,HIV positive,Malawi
+GSM914664,HIV positive,Malawi
+GSM914665,HIV positive,Malawi
+GSM914666,HIV positive,Malawi
+GSM914667,HIV positive,South Africa
+GSM914668,HIV positive,South Africa
+GSM914669,HIV positive,South Africa
+GSM914670,HIV positive,South Africa
+GSM914671,HIV positive,South Africa
+GSM914672,HIV positive,South Africa
+GSM914673,HIV positive,South Africa
+GSM914674,HIV positive,South Africa
+GSM914675,HIV positive,South Africa
+GSM914676,HIV positive,South Africa
+GSM914677,HIV positive,South Africa
+GSM914678,HIV positive,South Africa
+GSM914679,HIV positive,South Africa
+GSM914680,HIV positive,South Africa
+GSM914681,HIV positive,South Africa
+GSM914682,HIV positive,South Africa
+GSM914683,HIV positive,South Africa
+GSM914684,HIV positive,South Africa
+GSM914685,HIV positive,South Africa
+GSM914686,HIV positive,South Africa
+GSM914687,HIV positive,South Africa
+GSM914688,HIV positive,South Africa
+GSM914689,HIV positive,South Africa
+GSM914690,HIV positive,South Africa
+GSM914691,HIV positive,South Africa
+GSM914692,HIV positive,South Africa
+GSM914693,HIV positive,South Africa
+GSM914694,HIV positive,South Africa
+GSM914695,HIV positive,South Africa
+GSM914696,HIV positive,South Africa
+GSM914697,HIV positive,South Africa
+GSM914698,HIV positive,South Africa
+GSM914699,HIV positive,South Africa
+GSM914700,HIV positive,South Africa
+GSM914701,HIV positive,South Africa
+GSM914702,HIV positive,South Africa
+GSM914703,HIV positive,South Africa
+GSM914704,HIV positive,South Africa
+GSM914705,HIV positive,South Africa
+GSM914706,HIV positive,South Africa
+GSM914707,HIV positive,South Africa
+GSM914708,HIV positive,South Africa
+GSM914709,HIV positive,South Africa
+GSM914710,HIV positive,South Africa
+GSM914711,HIV positive,South Africa
+GSM914712,HIV positive,South Africa
+GSM914713,HIV positive,South Africa
+GSM914714,HIV positive,South Africa
