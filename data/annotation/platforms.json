@@ -21,6 +21,16 @@
       "probe_column": "ID",
       "gene_symbol_column": "Gene symbol"
     },
+    "GPL96": {
+      "title": "Affymetrix Human Genome U133A Array",
+      "organism": "Homo sapiens",
+      "source": "NCBI GEO platform annotation",
+      "source_release": "Aug 09 2016; exact file content identified by run-time SHA-256",
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/geo/platforms/GPLnnn/GPL96/annot/GPL96.annot.gz",
+      "file": "GPL96.annot.gz",
+      "probe_column": "ID",
+      "gene_symbol_column": "Gene symbol"
+    },
     "GPL10558": {
       "title": "Illumina HumanHT-12 V4.0 expression beadchip",
       "organism": "Homo sapiens",

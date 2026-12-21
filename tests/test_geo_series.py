@@ -1,6 +1,7 @@
 """Tests for converting GEO Series Matrix tables into the local contract."""
 
 import gzip
+import json
 
 import pytest
 
@@ -62,7 +63,13 @@ def test_geo_matrix_conversion_preserves_ids_and_joins_labels(tmp_path):
         dataset_id="example",
         organism="Homo sapiens",
         source_path=source,
+        processing_notes=["Verified source processing note."],
     )
+    config = json.loads(outputs["config"].read_text(encoding="utf-8"))
+    assert config["preprocessing"]["performed_by_source"] == [
+        "GC-RMA",
+        "Verified source processing note.",
+    ]
     expression, labels, report = load_expression_dataset(
         outputs["expression"],
         sample_id_column="sample_id",

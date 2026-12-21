@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "dataset_id": "GSE2034",
+  "modality": "microarray",
+  "organism": "Homo sapiens",
+  "platform_id": "GPL96",
+  "expression_type": "processed_microarray_expression",
+  "orientation": "samples_by_features",
+  "expression_file": "expression.tsv.gz",
+  "labels_file": "labels.csv",
+  "sample_metadata_file": null,
+  "sample_id_column": "sample_id",
+  "labels_id_column": "sample_id",
+  "label_column": "label",
+  "preprocessing": {
+    "performed_by_source": [
+      "GEO sample descriptions report that images were globally scaled to a target intensity of 600."
+    ],
+    "additional_transformations_applied": []
+  },
+  "source": {
+    "geo_source_url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE2nnn/GSE2034/matrix/GSE2034_series_matrix.txt.gz",
+    "geo_series_matrix": "data/raw/GSE2034_series_matrix.txt.gz",
+    "geo_series_matrix_sha256": "f6a99c62f0a291858f14806ad7b5faf1da159f88630d11cfe994815ff3bf9ea3",
+    "label_characteristic": "bone relapses (1=yes, 0=no)",
+    "label_map": {
+      "0": "no_bone_relapse",
+      "1": "bone_relapse"
+    }
+  },
+  "validation_summary": {
+    "platform_id": "GPL96",
+    "label_characteristic": "bone relapses (1=yes, 0=no)",
+    "label_map": {
+      "0": "no_bone_relapse",
+      "1": "bone_relapse"
+    },
+    "excluded_samples": 0,
+    "source_processing": [],
+    "sample_count": 286,
+    "feature_count": 22283,
+    "class_counts": {
+      "no_bone_relapse": 217,
+      "bone_relapse": 69
+    },
+    "value_min": 0.1,
+    "value_max": 157291.8,
+    "non_finite_count": 0,
+    "orientation": "samples_by_features",
+    "sample_metadata_columns": []
+  }
+}

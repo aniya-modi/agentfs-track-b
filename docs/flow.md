@@ -185,6 +185,42 @@ hypergraph-baseline difference and two-test design do not establish an
 accuracy gain or broad site generalization; the result is an initial transfer
 check only.
 
+### GSE2034 validation and configured selector benchmark
+
+```text
+NCBI GSE2034 Series Matrix (GPL96)
+        |
+        v
+Extract `bone relapses (1=yes, 0=no)` by sample ID
+        |
+        +--> 1 -> bone_relapse
+        +--> 0 -> no_bone_relapse
+        |
+        v
+Canonical input: 286 samples × 22,283 original GPL96 probe IDs
+        |
+        +--> validate IDs, labels, numeric values, and fold feasibility
+        +--> load registered GPL96 probe-to-symbol annotation
+        +--> build KEGG incidence
+        +--> run config-driven 5-fold × 3-repeat nested-CV benchmark
+```
+
+The task is specifically recorded bone relapse versus no recorded bone
+relapse. GEO sample descriptions report image scaling to target intensity 600;
+the converter did not apply another expression transformation. Annotation
+coverage is 21,156/22,283 probes (94.9%), with 1,127 unmapped and 1,223
+ambiguous probes; KEGG incidence has 66,214 memberships across 373 pathways.
+The configured runner is `examples/benchmark_configured_dataset.py` and writes
+`selector_benchmark.json` plus a readable Markdown summary in the dataset
+folder.
+
+Mean balanced accuracy was 0.5890 for the univariate F-score baseline, 0.5788
+for hypergraph centrality, 0.5646 for mRMR, and 0.6288 for LASSO. These results
+do not show an accuracy gain from the hypergraph selector on this task. The
+outcome differs from the other datasets, so this benchmark demonstrates that
+the configured workflow runs across a different platform and endpoint; it is
+not evidence that one trained model transfers across all datasets.
+
 ### 1. Prepare and identify the datasets
 
 - Golub leukemia is used for the current ALL-versus-AML experiment. Rows are

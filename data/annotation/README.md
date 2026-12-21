@@ -65,3 +65,20 @@ input and annotation compatibility for this dataset; it does not yet establish
 predictive generalization to a held-out site or other Illumina datasets.
 Sources: [NCBI GEO GSE37250](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE37250)
 and [NCBI GEO GPL10558](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GPL10558).
+
+## Additional platform: GPL96
+
+GPL96 is the Affymetrix Human Genome U133A Array. The registry uses the GEO
+annotation columns `ID` and `Gene symbol`; the official GPL96 annotation file
+is cached as `GPL96.annot.gz` and its run-time SHA-256 is recorded in reports.
+GSE2034 was used to validate the mapping. Its 22,283 expression probe IDs
+include 21,156 mapped IDs, 1,127 unmapped IDs, and 1,223 probes with multiple
+gene-symbol candidates. The KEGG mapping contains 66,214 memberships across
+373 pathways.
+
+The GSE2034 input uses the GEO sample characteristic `bone relapses (1=yes,
+0=no)`. Its target is therefore **bone relapse recorded vs no bone relapse
+recorded**; do not relabel it as all relapse vs relapse-free, since a no-bone-
+relapse label does not rule out another recurrence type. Source: [NCBI GEO
+GSE2034](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE2034) and [NCBI
+GEO GPL96](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GPL96).

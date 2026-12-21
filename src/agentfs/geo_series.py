@@ -265,6 +265,7 @@ def write_prepared_geo_series(
     organism: str,
     source_path: str | Path,
     source_url: str | None = None,
+    processing_notes: Sequence[str] = (),
 ) -> dict[str, Path]:
     """Write canonical sample-by-feature data, ID-joined labels, and config."""
     output = Path(output_dir)
@@ -301,7 +302,14 @@ def write_prepared_geo_series(
         "labels_id_column": "sample_id",
         "label_column": "label",
         "preprocessing": {
-            "performed_by_source": prepared.metadata["source_processing"],
+            "performed_by_source": list(
+                dict.fromkeys(
+                    [
+                        *prepared.metadata["source_processing"],
+                        *(note.strip() for note in processing_notes if note.strip()),
+                    ]
+                )
+            ),
             "additional_transformations_applied": [],
         },
         "source": {

@@ -41,6 +41,12 @@ def main() -> None:
     parser.add_argument("--platform", required=True)
     parser.add_argument("--organism", default="Homo sapiens")
     parser.add_argument("--source-url", default=None, help="GEO URL used to obtain the matrix.")
+    parser.add_argument(
+        "--source-processing",
+        action="append",
+        default=[],
+        help="Verified preprocessing note from the GEO record (repeatable).",
+    )
     parser.add_argument("--label-characteristic", required=True)
     parser.add_argument("--label-map", action="append", default=[], metavar="SOURCE=TARGET")
     parser.add_argument(
@@ -74,6 +80,7 @@ def main() -> None:
             organism=args.organism,
             source_path=args.input,
             source_url=args.source_url,
+            processing_notes=args.source_processing,
         )
     except (FileNotFoundError, OSError, ValueError) as exc:
         parser.exit(2, f"GEO input preparation failed: {exc}\n")

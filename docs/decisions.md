@@ -7,6 +7,34 @@ below are exploratory and apply to the stated dataset and validation setup.
 
 ## Dataset and identifiers
 
+### Validate a third cohort on GPL96 without changing the endpoint meaning
+
+- **Decision:** Register NCBI's GPL96 annotation and prepare GSE2034 using its
+  exact GEO label characteristic, `bone relapses (1=yes, 0=no)`. Map the
+  observed values to `bone_relapse` and `no_bone_relapse`; do not call the
+  latter generally relapse-free.
+- **Why:** GSE2034 adds a third cohort on another Affymetrix platform and
+  checks that dataset configuration controls the same input, mapping, pathway,
+  and selector workflow. Its target differs from the ALL/AML, breast-cancer vs
+  normal, and TB tasks, so results must remain per dataset.
+- **Input evidence:** The converted matrix contains 286 samples × 22,283 GPL96
+  probes: 69 samples with recorded bone relapse and 217 without recorded bone
+  relapse. GEO sample descriptions state that array images were globally
+  scaled to a target intensity of 600. No extra expression transform was
+  applied.
+- **Annotation evidence:** 21,156/22,283 probes mapped (94.9%), 1,127 were
+  unmapped, and 1,223 mapped to multiple symbols. KEGG incidence contains
+  373 pathways and 66,214 memberships.
+- **Nested-CV outcome:** With 5 outer folds × 3 repeats and 2 inner folds, mean
+  balanced accuracy was 0.5890 for univariate F-score, 0.5788 for hypergraph
+  centrality, 0.5646 for mRMR, and 0.6288 for LASSO. The hypergraph selector did
+  not exceed the univariate baseline on this task. These within-cohort results
+  are exploratory and not clinical or cross-cohort validation.
+- **Status and limit:** Input conversion, annotation, pathway incidence, and
+  nested selector evaluation passed. The target is a bone-relapse outcome, not
+  a general breast-cancer diagnosis. It must not be pooled with the other
+  datasets as if they share the same label definition.
+
 ### Preserve sample covariates and account for study sites
 
 - **Decision:** Keep selected GEO sample characteristics in a separate table

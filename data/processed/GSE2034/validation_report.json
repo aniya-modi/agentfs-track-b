@@ -1,0 +1,87 @@
+{
+  "dataset_id": "GSE2034",
+  "status": "valid",
+  "input": {
+    "dataset_id": "GSE2034",
+    "modality": "microarray",
+    "organism": "Homo sapiens",
+    "platform": "GPL96",
+    "expression_scale": "processed_microarray_expression",
+    "preprocessing_description": "GEO sample descriptions report that images were globally scaled to a target intensity of 600.",
+    "orientation": "samples_by_features",
+    "input_format": "TSV",
+    "n_samples": 286,
+    "n_features": 22283,
+    "class_counts": {
+      "no_bone_relapse": 217,
+      "bone_relapse": 69
+    },
+    "class_imbalance_ratio": 3.1449275362318843,
+    "sample_id_mode": "joined_by_id",
+    "missing_value_count": 0,
+    "nonfinite_value_count": 0,
+    "minimum_expression_value": 0.1,
+    "maximum_expression_value": 157291.8,
+    "expected_expression_minimum": null,
+    "expected_expression_maximum": null,
+    "constant_feature_count": 0,
+    "near_zero_variance_feature_count": 0,
+    "warnings": [
+      "No dataset-specific expression-value bounds were declared; review the observed range."
+    ]
+  },
+  "annotation": {
+    "platform_id": "GPL96",
+    "title": "Affymetrix Human Genome U133A Array",
+    "organism": "Homo sapiens",
+    "source": "NCBI GEO platform annotation",
+    "source_release": "Aug 09 2016; exact file content identified by run-time SHA-256",
+    "source_url": "https://ftp.ncbi.nlm.nih.gov/geo/platforms/GPLnnn/GPL96/annot/GPL96.annot.gz",
+    "sha256": "88e0b22362bac779eb220b3b185c80faa6510a92b9358eaad159a561ab4351c4",
+    "coverage": {
+      "total_features": 22283,
+      "mapped_features": 21156,
+      "unmapped_features": 1127,
+      "ambiguous_features": 1223,
+      "coverage_fraction": 0.9494233272001077
+    },
+    "unmapped_feature_ids_sample": [
+      "201265_at",
+      "203326_x_at",
+      "206548_at",
+      "206559_x_at",
+      "206659_at",
+      "206909_at",
+      "206936_x_at",
+      "206962_x_at",
+      "207273_at",
+      "207371_at",
+      "207461_at",
+      "207470_at",
+      "207479_at",
+      "207481_at",
+      "207487_at",
+      "207488_at",
+      "207588_at",
+      "207730_x_at",
+      "207731_at",
+      "207737_at",
+      "207743_at",
+      "207744_at",
+      "207748_at",
+      "207750_at",
+      "207755_at"
+    ]
+  },
+  "pathway_incidence": {
+    "shape": [
+      22283,
+      373
+    ],
+    "memberships": 66214,
+    "snapshot_hashes": {
+      "link_pathway_hsa.tsv": "3ec243e3a189a81e20fd5034c53de1555dcd80094211938639a56e0e3de97a05",
+      "list_hsa.tsv": "ec3c5896ed611b526b681d40a95ac593b802954574a36e357bf1827e70db94e3"
+    }
+  }
+}

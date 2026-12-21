@@ -48,6 +48,18 @@ def test_gpl570_coverage_reports_unmapped_and_multi_symbol_probes():
     assert coverage["unmapped_feature_ids"] == ["missing_at"]
 
 
+def test_gpl96_registry_loads_official_platform_annotation():
+    mapping, spec, digest = load_registered_annotation("GPL96")
+
+    assert spec.platform_id == "GPL96"
+    assert "U133A" in spec.title
+    assert spec.probe_column == "ID"
+    assert spec.gene_symbol_column == "Gene symbol"
+    assert spec.source_url.endswith("GPL96/annot/GPL96.annot.gz")
+    assert mapping["1053_at"] == ["RFC2"]
+    assert len(digest) == 64
+
+
 def test_unknown_platform_requires_reviewed_registry_entry():
     with pytest.raises(ValueError, match="No registered annotation"):
         get_platform_annotation("GPL-UNKNOWN")
