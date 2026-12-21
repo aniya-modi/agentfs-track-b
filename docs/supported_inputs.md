@@ -67,14 +67,18 @@ preprocessing must also stay inside the training fold during cross-validation.
 | Dataset/input | Current status | Biological context status |
 | --- | --- | --- |
 | Golub Hu6800, 72 samples, 7,129 features, GPL80 | Implemented reference/demo input; compressed CSV with target column; legacy row-order sample alignment is reported | GPL80 probe-to-symbol annotation and KEGG pathway snapshot are present |
+| GPL570 annotation adapter | Registry entry and source-specific parser implemented; mapping behavior checked against a five-row NCBI GEO sample | Full official annotation is downloadable and cached on request; a full independent GPL570 dataset has not yet been run end to end |
 | Other labeled numeric CSV/TSV with real feature IDs | Loader accepts target-in-table or separate labels joined by IDs; CLI input path is implemented. Independent datasets are not yet fully validated end to end. | Requires a user-supplied matching annotation and explicit platform accession; otherwise Bio-RAG and hypergraph selection are unavailable |
 | Colon `.mat` export with `att_1`…`att_n` source-position names | Exploratory numeric data only; those names are not verified probe or gene IDs | No platform lookup or pathway interpretation until authentic feature IDs and matching annotation are obtained |
-| Other microarray platforms | Not yet validated end to end | Needs a platform-specific annotation and independent validation |
+| Other microarray platforms | Registry rejects unregistered accessions. GPL570 has a source-bound adapter and sample-level mapping check, but no full independent dataset benchmark yet. | Select a dataset whose GEO platform matches the accession; record exact-ID coverage and annotation checksum before pathway use |
 | RNA-seq counts, images, clinical text, or unlabeled data | Not supported by the current workflow | Not applicable |
 
 This table describes input loading and current biological-context capability.
-Passing the loader does not establish that selectors or annotations have been
-validated for that dataset or platform.
+The registry verifies that a declared platform has a reviewed annotation
+source and schema; it cannot infer the actual array platform from arbitrary
+expression columns. Confirm the dataset's GEO platform accession before using
+the registered mapping. A mapping-parser check does not establish end-to-end
+selector or predictive validation on a second dataset.
 
 ## Validation report requirements
 
@@ -86,8 +90,8 @@ Each run should produce a machine-readable and human-readable report containing:
 - label alignment, class counts, and whether the requested CV folds are valid;
 - numeric type, missing-value, non-finite-value, constant-feature, and
   near-zero-variance counts;
-- platform/organism annotation identity and matched, unmatched, and ambiguous
-  feature counts;
+- platform/organism annotation identity, source URL, file checksum, and
+  matched, unmatched, and ambiguous feature counts;
 - enabled and disabled workflow components, with reasons;
 - warnings that could affect interpretation or reproducibility.
 
@@ -96,14 +100,16 @@ format, dimensions, orientation, class counts and imbalance, sample-ID mode,
 missing and non-finite counts, constant and near-zero-variance feature counts,
 and warnings. Invalid missing values, non-numeric values, mismatched label IDs,
 duplicate IDs, or infeasible fold counts stop loading with a specific error.
-The CLI prints annotation coverage when an annotation is supplied; the
-annotation-to-platform correspondence is currently a user declaration and is
-not independently verified from annotation metadata.
+The platform annotation registry binds supported accessions to reviewed source
+URLs and column schemas; the CLI prints the annotation checksum and exact-ID
+coverage. Dataset/platform identity still comes from verified dataset metadata,
+not from guessing based on probe names.
 
 ## Future additions
 
-Support for another platform begins by adding a platform adapter and its
-provenance, then validating it on an independent dataset. Support for another
-measurement modality requires a separate input contract and preprocessing
-design; it must not be added by treating its columns as if they were
-microarray probes.
+Support for another platform begins by adding a reviewed registry entry and
+its provenance, validating its annotation schema and mapping coverage, then
+running an independent dataset end to end. GPL570 currently reaches the
+schema-and-mapping stage only. Support for another measurement modality
+requires a separate input contract and preprocessing design; it must not be
+added by treating its columns as if they were microarray probes.

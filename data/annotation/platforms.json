@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "platforms": {
+    "GPL80": {
+      "title": "Affymetrix Human Full Length HuGeneFL Array (Hu6800)",
+      "organism": "Homo sapiens",
+      "source": "NCBI GEO platform annotation",
+      "source_release": "Build 35; annotation date 2016-08-09",
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/geo/platforms/GPLnnn/GPL80/annot/GPL80.annot.gz",
+      "file": "gpl80_probe_to_gene_symbol.tsv",
+      "probe_column": "Probe Set ID",
+      "gene_symbol_column": "Gene Symbol"
+    },
+    "GPL570": {
+      "title": "Affymetrix Human Genome U133 Plus 2.0 Array",
+      "organism": "Homo sapiens",
+      "source": "NCBI GEO platform annotation",
+      "source_release": "Official GEO annotation file; exact content identified by run-time SHA-256",
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/geo/platforms/GPL5nnn/GPL570/annot/GPL570.annot.gz",
+      "file": "GPL570.annot.gz",
+      "probe_column": "ID",
+      "gene_symbol_column": "Gene Symbol"
+    }
+  }
+}

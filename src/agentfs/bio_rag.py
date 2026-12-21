@@ -8,12 +8,13 @@ symbol by searching an opaque probe ID.
 from __future__ import annotations
 
 import csv
+import gzip
 import os
 import re
 import threading
 import time
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -46,10 +47,21 @@ def load_probe_annotation(
     annotation_path = Path(path)
     if not annotation_path.is_file():
         raise FileNotFoundError(f"Annotation file does not exist: {annotation_path}")
-    delimiter = "\t" if annotation_path.suffix.lower() in {".tsv", ".txt"} else ","
+    suffixes = {suffix.lower() for suffix in annotation_path.suffixes}
+    delimiter = "\t" if suffixes & {".tsv", ".txt", ".gz"} else ","
 
     mapping: dict[str, list[str]] = {}
-    with annotation_path.open("r", encoding="utf-8-sig", newline="") as stream:
+    opener = gzip.open if annotation_path.suffix.lower() == ".gz" else open
+    with opener(annotation_path, "rt", encoding="utf-8-sig", newline="") as stream:
+        # NCBI GEO platform annotations may have comment metadata before the
+        # tabular header. Strip only that leading preamble; leave row content
+        # untouched so quoted annotation values keep normal CSV semantics.
+        while True:
+            position = stream.tell()
+            line = stream.readline()
+            if not line or not line.startswith("#"):
+                stream.seek(position)
+                break
         reader = csv.DictReader(stream, delimiter=delimiter)
         if not reader.fieldnames:
             raise ValueError("Annotation file must have a header row.")
@@ -304,7 +316,7 @@ class BioRAGClient:
         normalized_probe = probe_id.strip()
         if not normalized_probe:
             raise ValueError("probe_id must not be empty.")
-        retrieved_at = datetime.now(timezone.utc)
+        retrieved_at = datetime.now(UTC)
         symbols = self.probe_to_gene.get(normalized_probe)
         if symbols is None:
             lookup = {key.casefold(): value for key, value in self.probe_to_gene.items()}

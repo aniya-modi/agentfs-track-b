@@ -433,3 +433,32 @@ the separate agent-graph run. Film rank bars are illustrative, not recorded
 gene scores; this visual animation is not live model execution. Live agent
 outputs are obtained by running `python examples/run_local_agent_graph.py` in
 the repository environment.
+
+### Platform-specific annotation resolution
+
+```text
+Dataset platform accession
+        |
+        v
+Look up accession in data/annotation/platforms.json
+        | unknown
+        +--> stop: add and review a source/schema entry before biological lookup
+        |
+        v
+Resolve that platform's source URL, organism, probe column, and symbol column
+        | annotation missing and download not requested
+        +--> stop with an explicit --download-annotation instruction
+        |
+        v
+Load exact probe-to-symbol mapping; report source checksum and coverage
+        |
+        +--> Bio-RAG: resolve selected IDs through mapped symbols
+        +--> Hypergraph: join mapped symbols to KEGG pathway memberships
+```
+
+GPL80 is locally cached for Golub. GPL570 is registered for Affymetrix Human
+Genome U133 Plus 2.0 and can be downloaded from its official NCBI GEO platform
+annotation URL with `--download-annotation`. A five-probe sample from NCBI
+GEO GSE18370 validates GPL570's `ID` / `Gene Symbol` columns and coverage
+accounting. This is an annotation-loader check, not a full GPL570 dataset
+benchmark; that independent end-to-end validation remains future work.

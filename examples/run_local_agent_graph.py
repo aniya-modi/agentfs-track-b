@@ -16,18 +16,20 @@ from typing import Any
 import pandas as pd
 
 from agentfs.agent_graph import build_agent_graph
-from agentfs.bio_rag import BioRAGClient, BioRAGError, load_probe_annotation
+from agentfs.bio_rag import BioRAGClient, BioRAGError
 from agentfs.dataset_input import load_expression_dataset
 from agentfs.kegg import build_kegg_incidence
 from agentfs.metadata_profiler import profile_dataset
 from agentfs.ollama_runners import check_ollama_model, create_ollama_runners
+from agentfs.platform_annotations import (
+    load_registered_annotation,
+    summarize_annotation_coverage,
+)
 from agentfs.selection_pipeline import make_local_selection_executor
 from agentfs.tool_registry import FeatureSelectionToolRegistry
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATASET = PROJECT_ROOT / "data/reference/golub_hu6800.csv.gz"
-DEFAULT_ANNOTATION = PROJECT_ROOT / "data/annotation/gpl80_probe_to_gene_symbol.tsv"
-DEFAULT_ANNOTATION_SOURCE = "NCBI GEO GPL80 annotation"
 
 
 def _parse_args() -> argparse.Namespace:
@@ -67,9 +69,14 @@ def _parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument("--platform", default=None, help="Annotation platform, such as GPL80.")
-    parser.add_argument("--probe-column", default="Probe Set ID")
-    parser.add_argument("--gene-symbol-column", default="Gene Symbol")
+    parser.add_argument("--probe-column", default=None)
+    parser.add_argument("--gene-symbol-column", default=None)
     parser.add_argument("--annotation-source", default=None)
+    parser.add_argument(
+        "--download-annotation",
+        action="store_true",
+        help="Download a missing registered annotation from its NCBI GEO source.",
+    )
     parser.add_argument("--organism", default="Homo sapiens")
     parser.add_argument("--kegg-organism", default="hsa")
     parser.add_argument(
@@ -203,12 +210,8 @@ def main() -> None:
         f"classes={profile['class_counts']}"
     )
 
-    annotation_path = args.annotation
     platform = args.platform
-    if annotation_path is None and args.dataset.resolve() == DEFAULT_DATASET.resolve():
-        annotation_path = DEFAULT_ANNOTATION
-        platform = platform or "GPL80"
-    if annotation_path is not None and platform is None:
+    if args.annotation is not None and platform is None:
         raise SystemExit(
             "Input validation failed: --platform is required with a custom annotation "
             "so platform-specific biological lookups are explicit."
@@ -218,27 +221,62 @@ def main() -> None:
     annotation_source = args.annotation_source or "user-supplied platform annotation"
     registry = FeatureSelectionToolRegistry()
     context_resolver = None
+    annotation_path = args.annotation
+    annotation_probe_column = args.probe_column
+    annotation_symbol_column = args.gene_symbol_column
+    if platform is not None:
+        try:
+            if annotation_path is None:
+                annotation, annotation_spec, annotation_hash = load_registered_annotation(
+                    platform,
+                    download_missing=args.download_annotation,
+                    probe_column=args.probe_column,
+                    gene_symbol_column=args.gene_symbol_column,
+                )
+                annotation_path = annotation_spec.path
+                annotation_probe_column = args.probe_column or annotation_spec.probe_column
+                annotation_symbol_column = args.gene_symbol_column or annotation_spec.gene_symbol_column
+                annotation_source = args.annotation_source or annotation_spec.source
+                print(f"Platform annotation: {annotation_spec.platform_id} — {annotation_spec.title}")
+                print(f"Annotation source: {annotation_spec.source_url}")
+                print(f"Annotation source release: {annotation_spec.source_release}")
+                print(f"Annotation file SHA-256: {annotation_hash}")
+            else:
+                annotation, annotation_spec, annotation_hash = load_registered_annotation(
+                    platform,
+                    annotation_path=annotation_path,
+                    probe_column=args.probe_column,
+                    gene_symbol_column=args.gene_symbol_column,
+                )
+                annotation_probe_column = args.probe_column or annotation_spec.probe_column
+                annotation_symbol_column = args.gene_symbol_column or annotation_spec.gene_symbol_column
+                annotation_source = args.annotation_source or str(annotation_path)
+                print(f"Platform annotation: {annotation_spec.platform_id} — {annotation_spec.title}")
+                print(f"Annotation source: {annotation_source}")
+                print(f"Registered source release: {annotation_spec.source_release}")
+                print(f"Annotation file SHA-256: {annotation_hash}")
+        except (FileNotFoundError, ValueError) as exc:
+            raise SystemExit(f"Platform annotation error: {exc}") from exc
     if annotation_path is not None:
-        annotation = load_probe_annotation(
-            annotation_path,
-            probe_column=args.probe_column,
-            gene_symbol_column=args.gene_symbol_column,
-        )
-        annotation_source = args.annotation_source or (
-            DEFAULT_ANNOTATION_SOURCE if annotation_path == DEFAULT_ANNOTATION else str(annotation_path)
-        )
-        mapped = [feature_id for feature_id in feature_ids if feature_id in annotation]
-        ambiguous = [feature_id for feature_id in mapped if len(annotation[feature_id]) > 1]
+        coverage = summarize_annotation_coverage(feature_ids, annotation)
+        if coverage["mapped_features"] == 0:
+            raise SystemExit(
+                f"Platform annotation error: none of the {coverage['total_features']} "
+                f"input features matched {platform}. Verify the dataset's declared platform "
+                "and the feature-ID columns before running pathway or Bio-RAG analysis."
+            )
         print(
             "Annotation coverage: "
-            f"{len(mapped)}/{len(feature_ids)} features mapped; "
-            f"{len(feature_ids) - len(mapped)} unmapped; {len(ambiguous)} ambiguous."
+            f"{coverage['mapped_features']}/{coverage['total_features']} features mapped "
+            f"({coverage['coverage_fraction']:.1%}); "
+            f"{coverage['unmapped_features']} unmapped; "
+            f"{coverage['ambiguous_features']} ambiguous."
         )
         incidence, hashes = build_kegg_incidence(
             feature_ids,
             annotation_path=annotation_path,
-            probe_column=args.probe_column,
-            gene_symbol_column=args.gene_symbol_column,
+            probe_column=annotation_probe_column,
+            gene_symbol_column=annotation_symbol_column,
             kegg_organism=args.kegg_organism,
         )
         registry = FeatureSelectionToolRegistry(H=incidence)

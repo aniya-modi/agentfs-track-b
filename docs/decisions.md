@@ -7,6 +7,25 @@ below are exploratory and apply to the stated dataset and validation setup.
 
 ## Dataset and identifiers
 
+### Resolve microarray annotations through a platform registry
+
+- **Decision:** Store platform accession, array title, organism, source URL,
+  local cache path, and probe/symbol column names together in
+  `data/annotation/platforms.json`. Download a missing official annotation
+  only when explicitly requested, and report its SHA-256 and exact-ID coverage.
+- **Why:** Probe IDs and table schemas vary by array platform. A filename or a
+  user's assumed platform is not enough to safely select a gene mapping.
+- **What helped:** The shared loader now accepts compressed GEO annotation
+  tables with comment preambles. GPL80 remains the Golub mapping; GPL570 has
+  its own U133 Plus 2.0 schema (`ID` / `Gene Symbol`). Unknown accessions fail
+  with a request for a reviewed registry entry.
+- **Validation:** A five-row GPL570 sample taken from the NCBI GEO GSE18370
+  table checks source-specific column handling, probe resolution, unmapped
+  counts, ambiguity counts, and checksum reporting.
+- **Limit:** This validates annotation loading and coverage logic only. The
+  full GPL570 annotation download and a full independent GPL570 dataset run
+  remain outstanding; do not call GPL570 end-to-end validated yet.
+
 ### Use the Golub leukemia data for the current binary experiment
 
 - **Decision:** Use the Golub microarray data to distinguish ALL from AML.
