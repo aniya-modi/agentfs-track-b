@@ -169,9 +169,21 @@ Input validation passed with 195 active-TB and 167 latent-TB samples. The
 annotation resolved 31,266 probes (66.1%); 16,057 were unmapped and 13
 ambiguous. KEGG incidence contains 373 pathways and 65,235 memberships. HIV
 status is balanced across the two labels, while geographical region is less
-balanced. Since the cohort has only two sites, random nested CV alone would
-not establish generalization to a new site. Predictive results are therefore
-pending a site-aware evaluation design.
+balanced. Random nested CV can place samples from both regions in train and
+test sets, so the site-transfer experiment leaves each complete region out
+once and runs three-fold inner tuning using the other region only. The
+reusable runner is `examples/evaluate_site_transfer.py`; run it with
+`--config data/processed/GSE37250/dataset.json --group-column 'geographical region'`.
+It compares univariate F-score, hypergraph centrality, mRMR, and LASSO and
+writes JSON/Markdown reports to `data/processed/GSE37250/site_transfer_results.*`.
+
+Mean balanced accuracy across the two directional tests was 0.7959 for
+univariate F-score, 0.8043 for hypergraph centrality, 0.8024 for mRMR, and
+0.7388 for LASSO. Jaccard overlap between the site-specific selected feature
+sets was low (0.0417, 0.0753, 0.0714, and 0.0101, respectively). The small
+hypergraph-baseline difference and two-test design do not establish an
+accuracy gain or broad site generalization; the result is an initial transfer
+check only.
 
 ### 1. Prepare and identify the datasets
 

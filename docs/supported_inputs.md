@@ -68,7 +68,7 @@ preprocessing must also stay inside the training fold during cross-validation.
 | --- | --- | --- |
 | Golub Hu6800, 72 samples, 7,129 features, GPL80 | Implemented reference/demo input; compressed CSV with target column; legacy row-order sample alignment is reported | GPL80 probe-to-symbol annotation and KEGG pathway snapshot are present |
 | GSE42568 breast cancer vs normal, GPL570, 121 samples × 54,675 probes | Converted from the GEO Series Matrix to sample-by-feature TSV plus ID-joined labels; input validation and 3 × 5 nested-CV selector run completed | Full GPL570 annotation loaded; 45,118 probes mapped, 9,557 unmapped, 2,214 ambiguous; KEGG incidence has 373 pathways and 99,183 memberships |
-| GSE37250 active TB vs latent TB, GPL10558, 362 samples × 47,323 probes | Converted from GEO with ID-joined labels; 175 other-disease samples explicitly excluded; HIV status and geographical region retained separately; input validation completed | Full GPL10558 annotation loaded; 31,266 probes mapped (66.1%), 16,057 unmapped, 13 ambiguous; KEGG incidence has 373 pathways and 65,235 memberships |
+| GSE37250 active TB vs latent TB, GPL10558, 362 samples × 47,323 probes | Converted from GEO with ID-joined labels; 175 other-disease samples explicitly excluded; HIV status and geographical region retained; leave-one-region-out selector evaluation completed | Full GPL10558 annotation loaded; 31,266 probes mapped (66.1%), 16,057 unmapped, 13 ambiguous; KEGG incidence has 373 pathways and 65,235 memberships |
 | Other labeled numeric CSV/TSV with real feature IDs | Loader accepts target-in-table or separate labels joined by IDs; CLI input path is implemented. Independent datasets are not yet fully validated end to end. | Requires a user-supplied matching annotation and explicit platform accession; otherwise Bio-RAG and hypergraph selection are unavailable |
 | Colon `.mat` export with `att_1`…`att_n` source-position names | Exploratory numeric data only; those names are not verified probe or gene IDs | No platform lookup or pathway interpretation until authentic feature IDs and matching annotation are obtained |
 | Other unregistered platforms | Not yet registered or validated | Add a source- and schema-reviewed annotation entry, then validate it on a real matrix |
@@ -80,10 +80,12 @@ source and schema; it cannot infer the actual array platform from arbitrary
 expression columns. Confirm the dataset's GEO platform accession before using
 the registered mapping. GSE42568 and GSE37250 have passed input and annotation
 validation on GPL570 and GPL10558, respectively. GSE42568 has an exploratory
-nested-CV selector comparison. GSE37250 has not yet had predictive evaluation;
-its two study sites and uneven disease-by-region counts need to be considered
-before reporting cross-validation scores. Neither cohort establishes clinical
-performance.
+nested-CV selector comparison. GSE37250 has an initial two-direction
+leave-one-region-out evaluation. Mean balanced accuracy was 0.7959 for
+univariate F-score, 0.8043 for hypergraph centrality, 0.8024 for mRMR, and
+0.7388 for LASSO. There are only two held-out-region tests and selected-set
+overlap was low, so this does not establish a reliable accuracy gain or broad
+site generalization. Neither cohort establishes clinical performance.
 
 ## Validation report requirements
 
@@ -119,9 +121,9 @@ Support for another platform begins by adding a reviewed registry entry and
 its provenance, validating its annotation schema and mapping coverage, then
 running an independent dataset end to end. GPL570 passes input loading,
 annotation, pathway incidence, and an exploratory selector comparison on
-GSE42568. GPL10558 passes input loading, annotation, and pathway incidence on
-GSE37250; predictive evaluation remains pending because the cohort includes
-two sites and the site labels are not equally distributed between classes.
+GSE42568. GPL10558 passes input loading, annotation, pathway incidence, and an
+initial two-direction site-transfer evaluation on GSE37250. This result is
+limited to the two available study regions.
 Support for another measurement modality
 requires a separate input contract and preprocessing design; it must not be
 added by treating its columns as if they were microarray probes.

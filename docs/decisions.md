@@ -23,7 +23,31 @@ below are exploratory and apply to the stated dataset and validation setup.
 - **Status and limit:** Implemented in the GEO converter as an optional
   `sample_metadata.csv`, joined by sample ID. GSE37250 has only two study
   regions, so ordinary repeated random CV does not establish transfer to a
-  held-out region. No prediction result is claimed for this cohort yet.
+  held-out region. A two-direction leave-one-region-out experiment is now
+  available; it is evidence about transfer between these two regions only.
+
+### Evaluate selectors with each GSE37250 region held out
+
+- **Decision:** Evaluate univariate F-score, hypergraph centrality, mRMR, and
+  LASSO with Malawi and South Africa each used once as the held-out test group.
+  Imputation, selection, scaling, and classifier tuning are fit only on the
+  other region; selector and classifier settings are tuned by three-fold
+  stratified inner CV within that training region.
+- **Why:** Random splits can place samples from both regions in training and
+  test sets, hiding site shift. Holding out a complete region is a direct first
+  check of transfer to an unseen acquisition site.
+- **Outcome:** Mean held-out-region balanced accuracy was 0.7959 for the
+  univariate F-score baseline, 0.8043 for hypergraph centrality, 0.8024 for
+  mRMR, and 0.7388 for LASSO. Jaccard overlap between the two region-specific
+  selected sets was 0.0417, 0.0753, 0.0714, and 0.0101, respectively. Per-region
+  results and selected probe IDs are recorded in
+  `data/processed/GSE37250/site_transfer_results.json`.
+- **Limit:** There are only two held-out tests, one per region; these are
+  exploratory transfer results, not a stable estimate across many sites.
+  Hypergraph centrality's 0.0084 mean balanced-accuracy difference from the
+  baseline does not establish a reliable gain. Low selected-set overlap also
+  indicates that the feature lists change substantially by training region.
+  More independent sites and prospective cohorts are needed.
 
 ### Add GPL10558 and GSE37250 as a second-platform input validation
 
