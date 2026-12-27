@@ -135,4 +135,5 @@ def summarize_annotation_coverage(
         "ambiguous_features": len(ambiguous),
         "coverage_fraction": len(mapped) / total if total else 0.0,
         "unmapped_feature_ids": [feature_id for feature_id in feature_ids if not mapping.get(feature_id)],
+        "ambiguous_feature_ids": ambiguous,
     }
