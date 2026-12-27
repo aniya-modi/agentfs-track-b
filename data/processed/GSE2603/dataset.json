@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "dataset_id": "GSE2603",
+  "modality": "microarray",
+  "organism": "Homo sapiens",
+  "platform_id": "GPL96",
+  "expression_type": "processed_microarray_expression",
+  "orientation": "samples_by_features",
+  "expression_file": "expression.tsv.gz",
+  "labels_file": "labels.csv",
+  "sample_metadata_file": null,
+  "sample_id_column": "sample_id",
+  "labels_id_column": "sample_id",
+  "label_column": "label",
+  "preprocessing": {
+    "performed_by_source": [
+      "MAS 5.0",
+      "GEO Series Matrix reports MAS 5.0 processing."
+    ],
+    "additional_transformations_applied": []
+  },
+  "source": {
+    "geo_source_url": "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE2nnn/GSE2603/matrix/GSE2603_series_matrix.txt.gz",
+    "geo_series_matrix": "data/raw/GSE2603_series_matrix.txt.gz",
+    "geo_series_matrix_sha256": "f4a5c3efe42e7fd7bb839ccb98fd7460a773cae750360a7e80b4e6861cdcb6ab",
+    "label_characteristic": "bm event",
+    "label_map": {
+      "0": "no_bone_metastasis",
+      "1": "bone_metastasis"
+    }
+  },
+  "validation_summary": {
+    "platform_id": "GPL96",
+    "label_characteristic": "bm event",
+    "label_map": {
+      "0": "no_bone_metastasis",
+      "1": "bone_metastasis"
+    },
+    "excluded_samples": 39,
+    "excluded_missing_label_samples": 22,
+    "excluded_unmapped_label_samples": 17,
+    "source_processing": [
+      "MAS 5.0"
+    ],
+    "sample_count": 82,
+    "feature_count": 22283,
+    "class_counts": {
+      "no_bone_metastasis": 68,
+      "bone_metastasis": 14
+    },
+    "value_min": 0.1,
+    "value_max": 201551.9,
+    "non_finite_count": 0,
+    "orientation": "samples_by_features",
+    "sample_metadata_columns": []
+  }
+}

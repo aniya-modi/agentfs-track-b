@@ -70,6 +70,7 @@ preprocessing must also stay inside the training fold during cross-validation.
 | GSE42568 breast cancer vs normal, GPL570, 121 samples × 54,675 probes | Converted from the GEO Series Matrix to sample-by-feature TSV plus ID-joined labels; input validation and 3 × 5 nested-CV selector run completed | Full GPL570 annotation loaded; 45,118 probes mapped, 9,557 unmapped, 2,214 ambiguous; KEGG incidence has 373 pathways and 99,183 memberships |
 | GSE37250 active TB vs latent TB, GPL10558, 362 samples × 47,323 probes | Converted from GEO with ID-joined labels; 175 other-disease samples explicitly excluded; HIV status and geographical region retained; leave-one-region-out selector evaluation completed | Full GPL10558 annotation loaded; 31,266 probes mapped (66.1%), 16,057 unmapped, 13 ambiguous; KEGG incidence has 373 pathways and 65,235 memberships |
 | GSE2034 breast cancer bone-relapse outcome, GPL96, 286 samples × 22,283 probes | Converted with ID-joined labels; the matrix target is specifically bone relapse yes/no, not all cancer relapse; 5 × 3 repeated nested-CV benchmark completed | Full GPL96 annotation loaded; 21,156 probes mapped (94.9%), 1,127 unmapped, 1,223 ambiguous; KEGG incidence has 373 pathways and 66,214 memberships |
+| GSE2603 breast cancer bone-metastasis event, GPL96, 82 labeled samples × 22,283 probes | Converted from the GEO Series Matrix; 39 of 121 entries without a usable binary `bm event` label were excluded (22 missing, 17 `--`); MAS 5.0 source processing recorded | Same GPL96 mapping and KEGG incidence as GSE2034; independent transfer from GSE2034 evaluated once, with tuning confined to the training cohort |
 | Other labeled numeric CSV/TSV with real feature IDs | Loader accepts target-in-table or separate labels joined by IDs; CLI input path is implemented. Independent datasets are not yet fully validated end to end. | Requires a user-supplied matching annotation and explicit platform accession; otherwise Bio-RAG and hypergraph selection are unavailable |
 | Colon `.mat` export with `att_1`…`att_n` source-position names | Exploratory numeric data only; those names are not verified probe or gene IDs | No platform lookup or pathway interpretation until authentic feature IDs and matching annotation are obtained |
 | Other unregistered platforms | Not yet registered or validated | Add a source- and schema-reviewed annotation entry, then validate it on a real matrix |
@@ -132,7 +133,16 @@ initial two-direction site-transfer evaluation on GSE37250. GPL96 passes input
 loading, annotation, pathway incidence, and repeated nested selector evaluation
 on GSE2034. Its bone-relapse target is distinct from the other dataset targets;
 these results validate configurable workflow execution, not a single model
-transferring across all cohorts.
+transferring across all cohorts. GSE2034 was also used as the training cohort
+for a one-direction external transfer to GSE2603. All 22,283 GPL96 probe IDs
+were shared. On GSE2603, balanced accuracy was 0.4506 for univariate F-score,
+0.4485 for hypergraph centrality, 0.4947 for mRMR, and 0.4317 for LASSO.
+Hypergraph accuracy was 0.7439, but the low balanced accuracy shows that this
+accuracy was driven by the larger negative class. This single small external
+cohort (14 positive samples) is exploratory and does not establish clinical
+generalization. GSE2034's `bone relapses` and GSE2603's `bm event` are
+harmonized as related binary bone-event outcomes, but may differ in follow-up
+and event ascertainment.
 Support for another measurement modality
 requires a separate input contract and preprocessing design; it must not be
 added by treating its columns as if they were microarray probes.

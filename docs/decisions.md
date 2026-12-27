@@ -7,6 +7,34 @@ below are exploratory and apply to the stated dataset and validation setup.
 
 ## Dataset and identifiers
 
+### Add an external GPL96 cohort for bone-event transfer
+
+- **Decision:** Prepare the 82 patient samples in GSE2603 with a usable binary
+  `bm event` value and evaluate a model trained on GSE2034 once on GSE2603.
+  Map `1` to positive bone event and `0` to negative bone event; exclude the
+  39 of 121 GEO entries whose outcome is absent or `--`.
+- **Why:** GSE2603 and GSE2034 share GPL96, and published cohort summaries
+  describe 82 GSE2603 and 286 GSE2034 primary breast tumor samples with bone
+  metastasis outcomes. This makes a same-platform external transfer check
+  possible without mixing the cohorts for tuning.
+- **Protocol:** Align the exact shared probe IDs; fit imputation, feature
+  selection, scaling, and classifier settings using GSE2034 only. Select
+  settings by inner stratified CV on GSE2034, then evaluate the chosen model
+  on GSE2603 once. Do not use GSE2603 to tune or select features.
+- **Outcome:** On 82 GSE2603 samples (14 positive, 68 negative), balanced
+  accuracy was 0.4506 for univariate F-score, 0.4485 for hypergraph
+  centrality, 0.4947 for mRMR, and 0.4317 for LASSO. Hypergraph accuracy was
+  0.7439, illustrating why accuracy alone is misleading with this imbalance.
+- **Limit:** The positive test class has only 14 samples. GSE2034's recorded
+  bone relapse label and GSE2603's `bm event` label are treated as related
+  binary endpoints, not guaranteed identical event/follow-up definitions.
+  This is a directional exploratory transfer test, not clinical validation.
+- **Evidence:** The GEO records are [GSE2034](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE2034)
+  and [GSE2603](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE2603).
+  A published analysis reports 286 and 82 samples, respectively, with the
+  bone-metastasis endpoint ([study](https://pmc.ncbi.nlm.nih.gov/articles/PMC4161863/)).
+
+
 ### Validate a third cohort on GPL96 without changing the endpoint meaning
 
 - **Decision:** Register NCBI's GPL96 annotation and prepare GSE2034 using its

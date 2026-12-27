@@ -150,12 +150,12 @@ def load_geo_series_matrix(
             )
 
         missing_labels = [sample_id for sample_id in geo_sample_ids if sample_id not in sample_label_values]
-        if missing_labels:
+        if missing_labels and unmapped_labels == "error":
             raise GeoSeriesMatrixError(
                 f"Samples lack characteristic {label_characteristic!r}: {missing_labels[:5]}"
             )
         unknown_labels = sorted(
-            {sample_label_values[sample_id] for sample_id in geo_sample_ids}
+            {sample_label_values[sample_id] for sample_id in geo_sample_ids if sample_id in sample_label_values}
             - set(normalized_map)
         )
         if unknown_labels and unmapped_labels == "error":
@@ -166,7 +166,8 @@ def load_geo_series_matrix(
         included_sample_ids = [
             sample_id
             for sample_id in table_sample_ids
-            if sample_label_values[sample_id] in normalized_map
+            if sample_id in sample_label_values
+            and sample_label_values[sample_id] in normalized_map
         ]
         if not included_sample_ids:
             raise GeoSeriesMatrixError("No samples remain after applying the label map.")
@@ -239,6 +240,12 @@ def load_geo_series_matrix(
         "label_characteristic": label_characteristic,
         "label_map": dict(label_map),
         "excluded_samples": len(geo_sample_ids) - len(included_sample_ids),
+        "excluded_missing_label_samples": len(missing_labels),
+        "excluded_unmapped_label_samples": sum(
+            sample_id in sample_label_values
+            and sample_label_values[sample_id] not in normalized_map
+            for sample_id in geo_sample_ids
+        ),
         "source_processing": list(dict.fromkeys(processing_records)),
         "sample_count": int(expression.shape[0]),
         "feature_count": int(expression.shape[1]),

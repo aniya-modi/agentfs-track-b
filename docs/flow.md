@@ -221,6 +221,40 @@ outcome differs from the other datasets, so this benchmark demonstrates that
 the configured workflow runs across a different platform and endpoint; it is
 not evidence that one trained model transfers across all datasets.
 
+### GSE2034 → GSE2603 external cohort transfer
+
+```text
+GSE2034 training cohort (GPL96; 286 samples)
+        |
+        +--> harmonize bone_relapse / no_bone_relapse to binary target
+        +--> inner stratified CV selects selector and classifier settings
+        +--> fit imputation, selection, scaling, and classifier on GSE2034
+        |
+        v
+Exact shared GPL96 probe IDs (22,283)
+        |
+        v
+GSE2603 external cohort (82 labeled samples; 14 positive, 68 negative)
+        |
+        +--> apply the already fitted model without tuning
+        +--> record accuracy, balanced accuracy, macro-F1, and selected IDs
+```
+
+The converter excluded 22 samples with no `bm event` characteristic and 17
+with a `bm event: --` value. GEO reports MAS 5.0 processing for GSE2603;
+GSE2034 reports global scaling to target intensity 600. No additional
+normalization was learned across cohorts. The runner is
+`examples/evaluate_external_cohort_transfer.py`; it writes
+`data/processed/GSE2603/external_transfer_from_GSE2034.json` and `.md`.
+
+Balanced accuracy on GSE2603 was 0.4506 for univariate F-score, 0.4485 for
+hypergraph centrality, 0.4947 for mRMR, and 0.4317 for LASSO. Hypergraph
+accuracy was 0.7439, but this does not indicate balanced class recognition.
+The external positive class has only 14 samples. The two GEO characteristics
+are treated as related binary bone-event outcomes; differences in follow-up
+and event ascertainment may remain. This one-way result is exploratory and is
+not clinical validation.
+
 ### 1. Prepare and identify the datasets
 
 - Golub leukemia is used for the current ALL-versus-AML experiment. Rows are
