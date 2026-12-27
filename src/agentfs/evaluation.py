@@ -27,6 +27,7 @@ from threadpoolctl import threadpool_limits
 from .agent_state import AgentState
 from .metadata_profiler import profile_dataset
 from .schemas import AgentDebateDecision, FeatureSelectionConfig, ProbeGeneContext
+from .statistics import bootstrap_mean_ci
 from .tool_registry import FeatureSelectionToolRegistry
 
 DecisionProvider = Callable[
@@ -936,6 +937,10 @@ def run_repeated_nested_cv(
             raise ValueError("sample_ids must be unique after any replicate aggregation.")
     if n_splits < 2 or inner_splits < 2 or n_repeats < 1:
         raise ValueError("Use at least two folds and one outer repeat.")
+
+    # Use the selector's fixed annotation matrix for reporting when omitted.
+    if H is None:
+        H = getattr(selector_factory(), "H", None)
     if n_jobs == 0:
         raise ValueError("n_jobs cannot be zero.")
     if resume and checkpoint_path is None:
@@ -1252,6 +1257,10 @@ def run_repeated_nested_cv(
         ),
         "fold_inner_cv_balanced_accuracy": np.asarray(fold_inner_cv_balanced_accuracy, dtype=float),
         "fold_records": fold_records,
+        "fold_metrics": fold_records,
+        "accuracy_bootstrap_ci": bootstrap_mean_ci(accuracies) if len(accuracies) > 1 else None,
+        "mean_selected_pathway_coverage": _mean_or_none(fold_pathway_coverage),
+        "mean_selected_feature_redundancy": float(np.mean(fold_mean_absolute_correlation)),
         "selected_indices": selected_indices,
         "selector_history": selector_history,
         "best_params_by_fold": best_params_by_fold,
@@ -1382,3 +1391,55 @@ def _missing_group_mask(values: np.ndarray) -> np.ndarray:
             return False
 
     return np.asarray([is_missing(value) for value in values], dtype=bool)
+
+
+def run_agent_repeated_nested_cv(
+    X: np.ndarray,
+    y: np.ndarray,
+    *,
+    registry: FeatureSelectionToolRegistry,
+    decision_provider: DecisionProvider,
+    dataset_id: str,
+    feature_ids: Sequence[str] | None = None,
+    gene_contexts: Sequence[ProbeGeneContext] = (),
+    gene_symbols: Sequence[str] | None = None,
+    classifier_c_values: Sequence[float] = (0.1, 1.0, 10.0),
+    n_splits: int = 5,
+    n_repeats: int = 3,
+    inner_splits: int = 3,
+    random_state: int = 42,
+    include_fallback_for_prediction: bool = True,
+) -> dict[str, Any]:
+    """Evaluate an agent-configured registry selector in repeated nested CV.
+
+    The provider is invoked during each estimator fit, including inner-CV fits,
+    using only that fit's aggregate metadata and biological IDs. This allows a
+    LangGraph graph's ``invoke`` method to be injected without exposing samples
+    or expression values. Knockoff fallback features can be used for prediction
+    but remain separately logged in each outer-fold record.
+    """
+    ids = list(feature_ids) if feature_ids is not None else None
+
+    def selector_factory() -> AgentRegistrySelector:
+        return AgentRegistrySelector(
+            registry=registry,
+            decision_provider=decision_provider,
+            dataset_id=dataset_id,
+            feature_ids=ids,
+            gene_contexts=gene_contexts,
+            gene_symbols=gene_symbols,
+            include_fallback_for_prediction=include_fallback_for_prediction,
+        )
+
+    return run_repeated_nested_cv(
+        X=np.asarray(X),
+        y=np.asarray(y),
+        selector_factory=selector_factory,
+        param_grid={"classifier__C": list(classifier_c_values)},
+        n_splits=n_splits,
+        n_repeats=n_repeats,
+        inner_splits=inner_splits,
+        random_state=random_state,
+        feature_ids=ids,
+        H=registry.H,
+    )
