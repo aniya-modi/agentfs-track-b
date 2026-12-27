@@ -612,3 +612,7 @@ Hypergraph centrality, mRMR, and LASSO produced mean accuracies of 0.9671,
 0.9135, and 0.9083; Jaccard selection stabilities were 0.6186, 0.5530, and
 0.2753. These are exploratory estimates on this one imbalanced cohort, not
 clinical or external-cohort validation. The LangGraph agent graph was not run.
+
+### Configured M6 benchmark flow
+
+Dataset JSON → ID-joined labels and expression validation → registered platform annotation → probe-aligned KEGG incidence and mapping coverage → shared stratified outer splits → fold-local imputation, selector, scaling and inner-CV tuning → held-out metrics and stability. M6b and M6c use the same outer splits as the baselines. The benchmark writes unmapped and ambiguous probe IDs to a separate annotation report.

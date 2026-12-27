@@ -9,13 +9,13 @@ from pathlib import Path
 from typing import Any
 
 from sklearn.feature_selection import SelectKBest, f_classif
+from sklearn.model_selection import RepeatedStratifiedKFold
 
 from agentfs.baseline_selectors import LassoSelector, MRMRSelector
-from agentfs.dataset_input import load_expression_dataset
+from agentfs.configured_dataset import load_configured_dataset
+from agentfs.diminishing_coverage import DiminishingCoverageSelector
 from agentfs.evaluation import kuncheva_stability_index, run_repeated_nested_cv
 from agentfs.hypergraph_centrality import HypergraphCentralitySelector
-from agentfs.kegg import build_kegg_incidence
-from agentfs.platform_annotations import load_registered_annotation, summarize_annotation_coverage
 
 
 def main() -> None:
@@ -29,39 +29,23 @@ def main() -> None:
     args = parser.parse_args()
 
     config_path = args.config.resolve()
-    config: dict[str, Any] = json.loads(config_path.read_text(encoding="utf-8"))
+    dataset = load_configured_dataset(
+        config_path, outer_splits=args.outer_splits, inner_splits=args.inner_splits
+    )
+    config = dataset.config
     base_dir = config_path.parent
-    expression, labels, input_report = load_expression_dataset(
-        base_dir / config["expression_file"],
-        sample_id_column=config.get("sample_id_column", "sample_id"),
-        labels_path=base_dir / config["labels_file"],
-        labels_id_column=config.get("labels_id_column", "sample_id"),
-        label_column=config.get("label_column", "label"),
-        dataset_id=config.get("dataset_id"),
-        modality=config.get("modality", "microarray"),
-        organism=config.get("organism"),
-        platform=config.get("platform_id"),
-        expression_scale=config.get("expression_type"),
-        preprocessing_description="; ".join(
-            config.get("preprocessing", {}).get("performed_by_source", [])
-        ),
-        outer_splits=args.outer_splits,
-        inner_splits=args.inner_splits,
-    )
-    annotation, spec, annotation_hash = load_registered_annotation(config["platform_id"])
+    expression, labels, input_report = dataset.expression, dataset.labels, dataset.input_report
+    spec, annotation_hash = dataset.annotation, dataset.annotation_sha256
     probe_ids = [str(value) for value in expression.columns]
-    coverage = summarize_annotation_coverage(probe_ids, annotation)
-    incidence, pathway_hashes = build_kegg_incidence(
-        probe_ids,
-        annotation_path=spec.path,
-        probe_column=spec.probe_column,
-        gene_symbol_column=spec.gene_symbol_column,
-    )
+    coverage, incidence, pathway_hashes = dataset.coverage, dataset.incidence, dataset.pathway_hashes
 
     X = expression.to_numpy(dtype=float)
     y = labels.to_numpy()
     top_k = sorted({min(50, X.shape[1]), min(100, X.shape[1])})
     pool = min(500, X.shape[1])
+    splits = list(RepeatedStratifiedKFold(
+        n_splits=args.outer_splits, n_repeats=args.repeats, random_state=args.seed
+    ).split(X, y))
     experiments = {
         "univariate_f_score": (
             lambda: SelectKBest(score_func=f_classif, k=top_k[0]),
@@ -92,6 +76,21 @@ def main() -> None:
             },
         ),
     }
+    if not incidence.nnz:
+        experiments.pop("hypergraph_centrality")
+    else:
+        for variant in ("m6b", "m6c"):
+            experiments[variant] = (
+                lambda variant=variant: DiminishingCoverageSelector(
+                    H=incidence, top_k=top_k[0], variant=variant,
+                    weighting="sqrt", coverage_normalization="max_initial",
+                ),
+                {
+                    "selector__top_k": top_k,
+                    "selector__lambda_c": [0.0, 0.5],
+                    "classifier__C": [0.1, 1.0, 10.0],
+                },
+            )
 
     report: dict[str, Any] = {
         "dataset_id": config.get("dataset_id"),
@@ -102,7 +101,8 @@ def main() -> None:
             "source_release": spec.source_release,
             "source_url": spec.source_url,
             "sha256": annotation_hash,
-            "coverage": {key: value for key, value in coverage.items() if key != "unmapped_feature_ids"},
+            "coverage": {key: value for key, value in coverage.items()
+                         if key not in {"unmapped_feature_ids", "ambiguous_feature_ids"}},
         },
         "pathway_incidence": {
             "shape": list(incidence.shape),
@@ -114,6 +114,11 @@ def main() -> None:
             "repeats": args.repeats,
             "inner_splits": args.inner_splits,
             "selection_and_scaling_fit_inside_each_training_fold": True,
+            "outer_splits_by_sample_id": [
+                {"train": expression.index[train].tolist(), "test": expression.index[test].tolist()}
+                for train, test in splits
+            ],
+            "pathway_selectors_skipped": not bool(incidence.nnz),
             "classifier": "class-weighted logistic regression",
             "scoring_for_inner_tuning": "balanced_accuracy",
         },
@@ -130,6 +135,11 @@ def main() -> None:
             n_repeats=args.repeats,
             inner_splits=args.inner_splits,
             random_state=args.seed,
+            cv_splits=splits,
+            H=incidence,
+            feature_ids=probe_ids,
+            sample_ids=expression.index.tolist(),
+            experiment_metadata={"dataset_id": config["dataset_id"], "method": name},
         )
         selected_sets = result.pop("selected_indices")
         selection_counts: Counter[int] = Counter(
@@ -150,6 +160,12 @@ def main() -> None:
 
     report_path = args.report or base_dir / "selector_benchmark.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
+    mapping_path = report_path.with_suffix(".annotation_ids.json")
+    mapping_path.write_text(json.dumps({
+        "unmapped_feature_ids": coverage["unmapped_feature_ids"],
+        "ambiguous_feature_ids": coverage["ambiguous_feature_ids"],
+    }, indent=2) + "\n", encoding="utf-8")
+    report["annotation"]["id_report"] = mapping_path.name
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     markdown_path = report_path.with_suffix(".md")
     lines = [

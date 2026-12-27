@@ -918,3 +918,9 @@ exploratory and external-test results distinct.
 - **Status:** Implemented in `src/agentfs/kegg.py`. The large KEGG snapshots
   and generated benchmark/report artifacts from the source commit are kept
   local and excluded from the new implementation commit.
+
+### Connect degree-aware selection to configured datasets
+
+- Reuse platform-specific annotation manifests and retain exact probe order when building incidence matrices. Record unmapped and ambiguous IDs separately without dropping expression columns.
+- Compare M6b and M6c with the existing selectors on the same explicit outer splits. Fit imputation, selection, scaling and tuning within training folds.
+- Report pathway-based methods as skipped when the compatible incidence matrix is empty. Current pathway support is limited to registered human platforms.
