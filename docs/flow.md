@@ -647,3 +647,13 @@ The reports and split manifests are in `data/results/configured_benchmark/`. Run
 ### Distinct gene audit and transfer
 
 Saved selected probes → platform annotation → unique gene symbols → distinct gene pathway counts. For transfer, align shared GPL96 probes → tune on the training cohort → evaluate on the other cohort. Repeat in the reverse direction.
+
+### Fixed M6 replication
+
+Load each priority cohort and its platform map → construct incidence → share 15 outer splits across F-score, M6b and M6c → tune logistic regression on inner training folds → record held-out metrics and selected probes. Run `python examples/replicate_fixed_m6.py --dataset GSE2034` to reproduce one cohort and `python examples/summarize_fixed_m6.py` to summarize completed reports.
+
+### Step 5 research evaluation
+
+Configured cohort and platform annotation → shared stratified outer splits → fold-local imputation and selection → inner classifier tuning → held-out evaluation → saved panels and metrics → distinct-gene coverage, degree-matched random controls, topology rewiring, stability and redundancy summaries.
+
+For external transfer, align shared GPL96 probes → fit and tune on the training cohort → evaluate the other cohort. The two directions are reported separately.

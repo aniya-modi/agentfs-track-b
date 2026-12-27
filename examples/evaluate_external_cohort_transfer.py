@@ -24,6 +24,7 @@ from sklearn.preprocessing import StandardScaler
 from agentfs.baseline_selectors import LassoSelector, MRMRSelector
 from agentfs.dataset_input import load_expression_dataset
 from agentfs.diminishing_coverage import DiminishingCoverageSelector
+from agentfs.coverage_greedy import CoverageGreedySelector
 from agentfs.hypergraph_centrality import HypergraphCentralitySelector
 from agentfs.kegg import build_kegg_incidence
 from agentfs.platform_annotations import load_registered_annotation
@@ -76,6 +77,7 @@ def main() -> None:
     parser.add_argument("--inner-splits", type=int, default=3)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--fixed-coverage", action="store_true", help="Use k=50 and lambda=0.5 for matched M4/M6 comparisons.")
     args = parser.parse_args()
     if args.inner_splits < 2:
         parser.error("--inner-splits must be at least 2")
@@ -154,6 +156,23 @@ def main() -> None:
              "classifier__C": [0.1, 1.0, 10.0]},
         )
 
+    if args.fixed_coverage:
+        if len(common_features) < 50:
+            parser.error("At least 50 shared probes are required.")
+        c_grid = {"classifier__C": [0.1, 1.0, 10.0]}
+        selectors = {
+            "f_score": (lambda: SelectKBest(f_classif, k=50), c_grid),
+            "mrmr": (lambda: MRMRSelector(top_k=50, candidate_pool=100), c_grid),
+            "lasso": (lambda: LassoSelector(top_k=50, C=1.0), c_grid),
+            "m4": (lambda: CoverageGreedySelector(H=incidence, top_k=50, lambda_c=0.5,
+                     relevance_mode="gene", weighting="sqrt", coverage_normalization="max_initial"), c_grid),
+        }
+        for variant in ("m6a", "m6b", "m6c"):
+            selectors[variant] = (
+                lambda variant=variant: DiminishingCoverageSelector(
+                    H=incidence, top_k=50, lambda_c=0.5, variant=variant,
+                    weighting="sqrt", coverage_normalization="max_initial"), c_grid)
+
     counts = lambda values: {
         "negative": int(np.sum(values == 0)),
         "positive": int(np.sum(values == 1)),
@@ -185,6 +204,7 @@ def main() -> None:
         "pathway_memberships": int(incidence.nnz),
         "pathway_snapshot_sha256": pathway_hashes,
         "protocol": {
+            "fixed_coverage": args.fixed_coverage,
             "inner_splits": args.inner_splits,
             "inner_selection_metric": "balanced_accuracy",
             "outer_test_cohort_used_for_tuning": False,

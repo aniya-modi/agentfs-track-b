@@ -951,3 +951,17 @@ exploratory and external-test results distinct.
 - Count each mapped gene once per pathway in saved outer-fold panels. The primary audit excludes ambiguous probes. A sensitivity report includes all candidate symbols. Both M6 variants exceeded F-score on distinct-gene C3 in all four cohorts.
 - Evaluate GSE2034 and GSE2603 in both directions using exact GPL96 probe alignment and training-only tuning. M6b balanced accuracy was 0.4265 forward and 0.5324 reverse. M6c was 0.4506 and 0.5483.
 - The related endpoints may differ in follow-up. Distinct GEO IDs do not establish patient independence. The results do not establish reliable external transfer.
+
+### Fixed M6 replication on five priority datasets
+
+- Ran F-score, M6b and M6c on Golub, GSE42568, GSE37250, GSE2034 and GSE2603 with k=50, lambda=0.5, square-root pathway weights and max-initial coverage normalization.
+- Used the same 5-fold, 3-repeat outer splits for each selector and 3-fold inner classifier tuning. Golub uses the reference row order because its table has no sample IDs.
+- M6b/M6c exceeded F-score balanced accuracy on Golub, GSE42568, GSE2034 and GSE2603. Both scored lower on GSE37250. Probe coverage can count multiple probes for one gene. These are exploratory within-cohort results.
+- Results are in data/results/fixed_m6/. The Alon benchmark remains deferred because its source-position identifiers lack verified pathway mappings.
+
+### Step 5 research experiments
+
+- Compared M4, M6a, M6b and M6c with fixed k=50 and lambda=0.5, matched 5×3 outer splits and 3 inner folds for classifier tuning. Compared F-score, mRMR, LASSO and hypergraph propagation on the same splits.
+- Used exact probe-degree-matched random panels and degree-preserving edge swaps as separate controls. Reported both probe and unambiguous distinct-gene coverage, feature stability and training-fold redundancy.
+- Evaluated GSE2034 and GSE2603 in both transfer directions with training-only tuning. Related event labels and different follow-up protocols limit interpretation.
+- Results and corrected paired comparisons are in data/results/step5_summary and reports/Step5_Research_Experiments.docx. These exploratory experiments do not establish a universal accuracy gain.

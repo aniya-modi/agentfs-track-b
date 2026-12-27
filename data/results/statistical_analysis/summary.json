@@ -1,0 +1,26 @@
+{
+  "datasets": [
+    "Golub",
+    "GSE2034",
+    "GSE2603",
+    "GSE42568",
+    "GSE37250"
+  ],
+  "methods": [
+    "m4",
+    "m6a",
+    "m6b",
+    "m6c",
+    "f_score",
+    "mrmr",
+    "lasso",
+    "hypergraph_centrality"
+  ],
+  "friedman_statistic": 3.373493975903624,
+  "friedman_asymptotic_p": 0.848437601507139,
+  "permutation_p": 0.8714512854871451,
+  "permutations": 100000,
+  "seed": 42,
+  "posthoc": "paired Wilcoxon signed-rank, Holm across all method pairs",
+  "limitations": "Five cohorts are few and may not be independent. Tasks and platforms differ; ranks are exploratory. Repeated folds are dependent. Corrected fold tests are approximate. Degree-control mean fold p values are descriptive, not pooled p values. Three rewires are insufficient for precise inference."
+}

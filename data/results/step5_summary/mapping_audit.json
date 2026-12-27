@@ -1,0 +1,47 @@
+{
+  "Golub": {
+    "gene_pathways": 371,
+    "unique_unambiguous_genes": 5266,
+    "unmapped_or_ambiguous_probes": 1087,
+    "hashes": {
+      "link_pathway_hsa.tsv": "3ec243e3a189a81e20fd5034c53de1555dcd80094211938639a56e0e3de97a05",
+      "list_hsa.tsv": "ec3c5896ed611b526b681d40a95ac593b802954574a36e357bf1827e70db94e3"
+    }
+  },
+  "GSE2034": {
+    "gene_pathways": 373,
+    "unique_unambiguous_genes": 12501,
+    "unmapped_or_ambiguous_probes": 2350,
+    "hashes": {
+      "link_pathway_hsa.tsv": "3ec243e3a189a81e20fd5034c53de1555dcd80094211938639a56e0e3de97a05",
+      "list_hsa.tsv": "ec3c5896ed611b526b681d40a95ac593b802954574a36e357bf1827e70db94e3"
+    }
+  },
+  "GSE2603": {
+    "gene_pathways": 373,
+    "unique_unambiguous_genes": 12501,
+    "unmapped_or_ambiguous_probes": 2350,
+    "hashes": {
+      "link_pathway_hsa.tsv": "3ec243e3a189a81e20fd5034c53de1555dcd80094211938639a56e0e3de97a05",
+      "list_hsa.tsv": "ec3c5896ed611b526b681d40a95ac593b802954574a36e357bf1827e70db94e3"
+    }
+  },
+  "GSE42568": {
+    "gene_pathways": 373,
+    "unique_unambiguous_genes": 20846,
+    "unmapped_or_ambiguous_probes": 11771,
+    "hashes": {
+      "link_pathway_hsa.tsv": "3ec243e3a189a81e20fd5034c53de1555dcd80094211938639a56e0e3de97a05",
+      "list_hsa.tsv": "ec3c5896ed611b526b681d40a95ac593b802954574a36e357bf1827e70db94e3"
+    }
+  },
+  "GSE37250": {
+    "gene_pathways": 373,
+    "unique_unambiguous_genes": 20750,
+    "unmapped_or_ambiguous_probes": 16070,
+    "hashes": {
+      "link_pathway_hsa.tsv": "3ec243e3a189a81e20fd5034c53de1555dcd80094211938639a56e0e3de97a05",
+      "list_hsa.tsv": "ec3c5896ed611b526b681d40a95ac593b802954574a36e357bf1827e70db94e3"
+    }
+  }
+}

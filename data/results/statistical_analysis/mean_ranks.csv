@@ -1,0 +1,9 @@
+method,mean_rank
+m4,4.7
+m6a,4.9
+m6b,3.4
+m6c,3.4
+f_score,5.1
+mrmr,4.4
+lasso,5.5
+hypergraph_centrality,4.6
