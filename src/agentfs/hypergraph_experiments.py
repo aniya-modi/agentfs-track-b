@@ -22,7 +22,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=2)
 def _compute_relevance_cached(
     X_bytes: bytes,
     y_bytes: bytes,
@@ -60,7 +60,7 @@ def compute_relevance(X: np.ndarray, y: Any) -> np.ndarray:
     )
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=2)
 def _rank_scores_cached(
     X_bytes: bytes,
     y_bytes: bytes,

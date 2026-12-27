@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import warnings
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from sklearn.feature_selection import SelectKBest, f_classif
 from sklearn.model_selection import RepeatedStratifiedKFold
 
@@ -19,6 +21,12 @@ from agentfs.hypergraph_centrality import HypergraphCentralitySelector
 
 
 def main() -> None:
+    # Quantile bins collapse for tied probes; sklearn emits one warning per
+    # feature per fit. These expected warnings can overwhelm notebook terminals.
+    warnings.filterwarnings("ignore", message="Bins whose width are too small.*", category=UserWarning)
+    warnings.filterwarnings("ignore", message="Feature .* is constant and will be replaced with 0.*", category=UserWarning)
+    warnings.filterwarnings("ignore", message="Features .* are constant.*", category=UserWarning)
+    warnings.filterwarnings("ignore", message="invalid value encountered in divide", category=RuntimeWarning)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path, help="Dataset JSON input contract.")
     parser.add_argument("--outer-splits", type=int, default=5)
@@ -26,6 +34,8 @@ def main() -> None:
     parser.add_argument("--inner-splits", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--report", type=Path, default=None)
+    parser.add_argument("--jobs", type=int, default=1, help="Parallel outer folds.")
+    parser.add_argument("--resume", action="store_true", help="Reuse completed selectors from the partial report.")
     args = parser.parse_args()
 
     config_path = args.config.resolve()
@@ -124,7 +134,21 @@ def main() -> None:
         },
         "selectors": {},
     }
+    partial = args.report or base_dir / "selector_benchmark.json"
+    partial = partial.with_suffix(".partial.json")
+    if args.resume and partial.exists():
+        previous = json.loads(partial.read_text(encoding="utf-8"))
+        for key in ("dataset_id", "platform_id", "input", "annotation", "pathway_incidence", "protocol"):
+            old = dict(previous[key]) if isinstance(previous[key], dict) else previous[key]
+            new = dict(report[key]) if isinstance(report[key], dict) else report[key]
+            if key == "annotation":
+                old.pop("id_report", None)
+            if old != json.loads(json.dumps(new)):
+                raise ValueError(f"Cannot resume: {key} differs from the current configuration.")
+        report["selectors"] = previous["selectors"]
     for name, (selector_factory, grid) in experiments.items():
+        if name in report["selectors"]:
+            continue
         print(f"Running {name} on {config['dataset_id']}...")
         result = run_repeated_nested_cv(
             X,
@@ -140,6 +164,10 @@ def main() -> None:
             feature_ids=probe_ids,
             sample_ids=expression.index.tolist(),
             experiment_metadata={"dataset_id": config["dataset_id"], "method": name},
+            n_jobs=args.jobs,
+            parallel_backend="threading",
+            use_pipeline_cache=False,
+            show_progress=False,
         )
         selected_sets = result.pop("selected_indices")
         selection_counts: Counter[int] = Counter(
@@ -156,7 +184,18 @@ def main() -> None:
             }
             for index, count in selection_counts.most_common(25)
         ]
+        # Fold records retain held-out predictions, metrics and selected IDs.
+        # Full per-feature scores and greedy histories are large and unnecessary
+        # for the cross-dataset summary.
+        for record in result["fold_records"]:
+            record.pop("feature_relevance_scores", None)
+        result.pop("fold_metrics", None)
+        result.pop("selector_history", None)
         report["selectors"][name] = result
+        partial.parent.mkdir(parents=True, exist_ok=True)
+        partial.write_text(
+            json.dumps(report, indent=2, default=_json_value) + "\n", encoding="utf-8"
+        )
 
     report_path = args.report or base_dir / "selector_benchmark.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -166,7 +205,7 @@ def main() -> None:
         "ambiguous_feature_ids": coverage["ambiguous_feature_ids"],
     }, indent=2) + "\n", encoding="utf-8")
     report["annotation"]["id_report"] = mapping_path.name
-    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    report_path.write_text(json.dumps(report, indent=2, default=_json_value) + "\n", encoding="utf-8")
     markdown_path = report_path.with_suffix(".md")
     lines = [
         f"# Selector benchmark: {report['dataset_id']}",
@@ -189,6 +228,15 @@ def main() -> None:
     lines.extend(["", "This is an exploratory within-cohort nested-CV estimate, not external or clinical validation."])
     markdown_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"Reports: {report_path} and {markdown_path}")
+    report_path.with_suffix(".partial.json").unlink(missing_ok=True)
+
+
+def _json_value(value: Any) -> Any:
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    raise TypeError(f"Cannot serialize {type(value).__name__}")
 
 
 if __name__ == "__main__":

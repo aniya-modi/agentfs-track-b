@@ -23,6 +23,7 @@ from sklearn.preprocessing import StandardScaler
 
 from agentfs.baseline_selectors import LassoSelector, MRMRSelector
 from agentfs.dataset_input import load_expression_dataset
+from agentfs.diminishing_coverage import DiminishingCoverageSelector
 from agentfs.hypergraph_centrality import HypergraphCentralitySelector
 from agentfs.kegg import build_kegg_incidence
 from agentfs.platform_annotations import load_registered_annotation
@@ -143,6 +144,15 @@ def main() -> None:
             },
         ),
     }
+    for variant in ("m6b", "m6c"):
+        selectors[variant] = (
+            lambda variant=variant: DiminishingCoverageSelector(
+                H=incidence, top_k=top_ks[0], variant=variant,
+                weighting="sqrt", coverage_normalization="max_initial",
+            ),
+            {"selector__top_k": top_ks, "selector__lambda_c": [0.0, 0.5],
+             "classifier__C": [0.1, 1.0, 10.0]},
+        )
 
     counts = lambda values: {
         "negative": int(np.sum(values == 0)),

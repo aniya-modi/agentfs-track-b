@@ -922,6 +922,7 @@ def run_repeated_nested_cv(
     probe_to_gene: Any | None = None,
     gene_to_pathways: Any | None = None,
     sample_ids: list[str] | None = None,
+    parallel_backend: str = "loky",
 ) -> dict[str, Any]:
     """Evaluate a selector and logistic model with all fitting inside CV folds."""
     X_arr = np.asarray(X)
@@ -1025,7 +1026,7 @@ def run_repeated_nested_cv(
         if index not in completed
     ]
     start = perf_counter()
-    parallel = Parallel(n_jobs=n_jobs, backend="loky", return_as="generator")
+    parallel = Parallel(n_jobs=n_jobs, backend=parallel_backend, return_as="generator")
     jobs = [
         delayed(_run_outer_fold)(
             index,

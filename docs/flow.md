@@ -546,6 +546,27 @@ gene scores; this visual animation is not live model execution. Live agent
 outputs are obtained by running `python examples/run_local_agent_graph.py` in
 the repository environment.
 
+### Recorded local agent-run outputs used in the presentation
+
+The final presentation slide transcribes the saved local run in `demo-output.txt`:
+
+- Input: Golub, 72 samples × 7,129 probes; 3 outer folds × 1 repeat and 2 inner folds.
+- Planner proposals: hypergraph centrality (`k=100`), mRMR (`k=200`), and LASSO (`k=50`).
+- Bio-Refiner: `pathway_supported_feature_ids` was empty.
+- Challenger: no objections or feedback; no revision requested.
+- Judge: accepted hypergraph centrality (`k=100`), selected 100 feature IDs, and did not use fallback. The recorded metrics are accuracy 0.9583, balanced accuracy 0.9600, macro-F1 0.9552, and split stability 0.3002. The slide also shows the first six selected probe IDs.
+
+This is a historical run snapshot, not a live Bio-RAG success: it predates the KEGG parser correction and has no resolved pathway context. Its CV metrics are not external validation. The slide states these limitations beside the outputs.
+
+Visual agent-output excerpts are prepared as two 16:9 SVG assets in
+`demo/output-snapshots/`: one for Planner and Bio-Refiner, and one for
+Challenger and Judge. They are composed from the saved transcript and labeled
+as excerpts. Canva page 15 was added for the visuals; the assets are not yet
+embedded because Chrome blocked local-file upload until its extension's
+"Allow access to file URLs" setting is enabled. The first asset also shows the
+Bio-Refiner's empty pathway-supported ID list; the second repeats the historical
+run/parser-correction caveat.
+
 ### Platform-specific annotation resolution
 
 ```text
@@ -616,3 +637,13 @@ clinical or external-cohort validation. The LangGraph agent graph was not run.
 ### Configured M6 benchmark flow
 
 Dataset JSON → ID-joined labels and expression validation → registered platform annotation → probe-aligned KEGG incidence and mapping coverage → shared stratified outer splits → fold-local imputation, selector, scaling and inner-CV tuning → held-out metrics and stability. M6b and M6c use the same outer splits as the baselines. The benchmark writes unmapped and ambiguous probe IDs to a separate annotation report.
+
+### Completed multi-cohort comparison
+
+Configured dataset → platform annotation and aligned incidence → shared outer splits → inner training-only tuning → held-out predictions and selected probes → per-cohort accuracy, stability and pathway coverage → corrected paired comparisons.
+
+The reports and split manifests are in `data/results/configured_benchmark/`. Run `python examples/summarize_configured_benchmark.py data/results/configured_benchmark` to rebuild the summary and `python examples/compare_benchmark_paired.py data/results/configured_benchmark` to rebuild paired comparisons.
+
+### Distinct gene audit and transfer
+
+Saved selected probes → platform annotation → unique gene symbols → distinct gene pathway counts. For transfer, align shared GPL96 probes → tune on the training cohort → evaluate on the other cohort. Repeat in the reverse direction.

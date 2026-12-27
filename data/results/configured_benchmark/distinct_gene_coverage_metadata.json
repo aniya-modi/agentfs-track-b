@@ -1,0 +1,9 @@
+{
+  "pathway_snapshot_sha256": {
+    "link_pathway_hsa.tsv": "3ec243e3a189a81e20fd5034c53de1555dcd80094211938639a56e0e3de97a05",
+    "list_hsa.tsv": "ec3c5896ed611b526b681d40a95ac593b802954574a36e357bf1827e70db94e3"
+  },
+  "primary_policy": "unique_only",
+  "denominator": "pathways reachable from measured probes under the stated ambiguity policy",
+  "aggregation": "mean across outer folds"
+}

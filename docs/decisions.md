@@ -919,8 +919,35 @@ exploratory and external-test results distinct.
   and generated benchmark/report artifacts from the source commit are kept
   local and excluded from the new implementation commit.
 
+### Show a recorded agent run with explicit Bio-RAG limitations
+
+- **Decision:** Include a slide with outputs copied from the saved local run transcript, and label the run as a historical snapshot.
+- **Why:** A presentation should show what each agent actually emitted, while keeping an empty Bio-Refiner pathway result visible instead of implying Bio-RAG resolved biology in that run.
+- **Evidence:** The saved `demo-output.txt` reports Planner proposals, an empty `pathway_supported_feature_ids` list, no Challenger objections or revision request, and a Judge selection with `fallback_used: false`. The run predates the KEGG parser correction, so its Bio-RAG outcome is not evidence of the corrected live lookup.
+- **Status:** Implemented as the final slide of the Spaces implementation deck. Metrics are labeled as this recorded CV run, not external validation.
+
+### Present actual agent outputs as visual transcript excerpts
+
+- **Decision:** Add visual console-style excerpts for Planner, Bio-Refiner, Challenger, and Judge, with each excerpt labeled as coming from the saved run transcript.
+- **Why:** The audience should be able to see the concrete agent return values at presentation size, not only read a summary of them.
+- **Evidence:** The excerpts reproduce the run's proposals, empty `pathway_supported_feature_ids`, Challenger review flags, Judge selection, metrics, and example IDs from `demo-output.txt`. They are styled transcript excerpts rather than direct terminal screenshots because the available source is the saved text transcript.
+- **Status:** Excerpt artwork is prepared in `demo/output-snapshots/`. The Canva presentation has a new blank output slide; image upload is pending the Chrome extension's local-file access setting.
+
 ### Connect degree-aware selection to configured datasets
 
 - Reuse platform-specific annotation manifests and retain exact probe order when building incidence matrices. Record unmapped and ambiguous IDs separately without dropping expression columns.
 - Compare M6b and M6c with the existing selectors on the same explicit outer splits. Fit imputation, selection, scaling and tuning within training folds.
 - Report pathway-based methods as skipped when the compatible incidence matrix is empty. Current pathway support is limited to registered human platforms.
+
+### Complete the four-cohort configured benchmark
+
+- **Decision:** Compare F-score, hypergraph centrality, mRMR, LASSO, M6b and M6c using the same five outer folds repeated three times per cohort and two inner folds for tuning.
+- **Evidence:** Results and split records are in `data/results/configured_benchmark/`. M6c had the highest mean balanced accuracy on GSE2034 and GSE2603, M6b on GSE42568, and F-score on GSE37250. Corrected paired comparisons against F-score did not establish a significant gain after Holm adjustment.
+- **Limits:** Coverage counts probe memberships, so several probes may represent one gene. The runs estimate within-cohort performance. The small positive class in GSE2603 and overlapping folds limit precision.
+- **Next:** Assess distinct-gene pathway coverage and investigate external transfer using compatible cohorts. Preserve the fixed splits and record the mapping policy.
+
+### Audit distinct genes and external transfer
+
+- Count each mapped gene once per pathway in saved outer-fold panels. The primary audit excludes ambiguous probes. A sensitivity report includes all candidate symbols. Both M6 variants exceeded F-score on distinct-gene C3 in all four cohorts.
+- Evaluate GSE2034 and GSE2603 in both directions using exact GPL96 probe alignment and training-only tuning. M6b balanced accuracy was 0.4265 forward and 0.5324 reverse. M6c was 0.4506 and 0.5483.
+- The related endpoints may differ in follow-up. Distinct GEO IDs do not establish patient independence. The results do not establish reliable external transfer.
